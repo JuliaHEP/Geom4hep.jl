@@ -2,11 +2,11 @@ using Geom4hep, Geom4hep.Units
 using CairoMakie: CairoMakie, Figure, Axis, heatmap!, lines!, Colorbar
 
 function build(T)
-    world = Volume{T}("world", Box{T}(50cm, 50cm, 50cm), Material{T}("air"; density=0.0012))
-    shell = Volume{T}("shell", Sphere{T}(36cm, 38cm), Material{T}("steel"; density=7.9))
+    world = Volume{T}("world", Box{T}(50cm, 50cm, 50cm), nist_material(T, "G4_AIR"))
+    shell = Volume{T}("shell", Sphere{T}(36cm, 38cm), nist_material(T, "G4_STAINLESS-STEEL"))
     tank  = Volume{T}("tank", BooleanSubtraction(Box{T}(20cm, 20cm, 20cm), Tube{T}(0, 3cm, 25cm, 0, 2π)),
-                      Material{T}("water"; density=1.0))
-    ball  = Volume{T}("ball", Sphere{T}(0, 8cm), Material{T}("lead"; density=11.35))
+                      nist_material(T, "G4_WATER"))
+    ball  = Volume{T}("ball", Sphere{T}(0, 8cm), nist_material(T, "G4_Pb"))
     place_daughter!(tank, Transformation3D{T}(12cm, 0, 0), ball)
     place_daughter!(world, one(Transformation3D{T}), shell)
     place_daughter!(world, one(Transformation3D{T}), tank)
@@ -43,6 +43,15 @@ u, v, image, nsteps = xray(model, 1, 300)
 ax = Axis(fig[1, 2], aspect=1, title="along x", xlabel="y (mm)", ylabel="z (mm)")
 heatmap!(ax, u, v, image, colormap=:grays)
 Colorbar(fig[1, 3], hm, label="mass thickness (g/cm³ × mm)")
+fig
+
+fig = Figure(size=(900, 400))
+for (k, (q, label)) in enumerate(((:radlen, "x/X0"), (:nuclen, "x/λ")))
+    u, v, budget, _ = xray(model, 3, 300; quantity=q)
+    ax = Axis(fig[1, 2k-1], aspect=1, title="$label along z", xlabel="x (mm)", ylabel="y (mm)")
+    hm = heatmap!(ax, u, v, budget, colormap=:viridis)
+    Colorbar(fig[1, 2k], hm, label=label)
+end
 fig
 
 model32 = close_geometry(build(Float32))
