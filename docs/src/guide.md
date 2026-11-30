@@ -326,6 +326,19 @@ fig = Figure(); scene = LScene(fig[1, 1])
 draw!(scene, world; wireframe=true, maxlevel=3)
 ```
 
+The volumes are colored by the dominant element of their material (the element with the largest
+mass fraction: iron in red, copper in blue, silicon in yellow, ...), and the volumes of gases and
+vacuum (below 0.25 g/cm³) are not drawn; `colorby=:level` draws all the volumes with grey levels
+by depth instead. The world volume itself is not drawn. Before drawing, the meshes of all the
+volumes are merged into a single mesh with the colors at the vertices (each volume is meshed once,
+whatever its number of placements): Makie draws large geometries, such as CMS, with a single plot,
+and CairoMakie, which has no depth buffer, sorts all their triangles by depth. Other keyword
+arguments go to Makie, e.g. `color=(:steelblue, 0.4)` for a single transparent color.
+
+`clip=:xy` (or `:x`, `:y`, `:z`, `:xz`, `:yz`, `:xyz`) cuts away the region with positive
+coordinates along these axes, to see the inside of a geometry: the volumes that cross the region
+are drawn as their subtraction with a large box, computed with [`csg_mesh`](@ref).
+
 Makie exports some names that are also Geom4hep shapes (`Box`, `Sphere`, ...): import only the Makie
 names you need, as above, or qualify the shapes (`Geom4hep.Box`).
 

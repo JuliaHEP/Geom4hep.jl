@@ -65,10 +65,21 @@ Draw a shape, volume hierarchy or BVH in a new figure. Requires a Makie backend 
 - `wireframe=false`: draw the edges of the faces instead of the surfaces (shapes and volumes);
 - `bvh=false` and `maxlevel=999`: draw the bounding boxes of the daughters, and the depth of the
   volume hierarchy to draw (volumes);
-- any other keyword argument is passed to the Makie plotting function (`mesh!` or `wireframe!`),
-  and overrides the defaults, e.g. `draw(shape; color=:blue)`, `draw(shape; color=(:red, 0.5))` or
-  `draw(shape; wireframe=true, linewidth=2)`. For a volume, it applies to all the levels of the
-  hierarchy (the default colors are grey levels by depth).
+- `colorby=:material` (volumes, `:level` with `wireframe=true`): the color of the volumes is the
+  one of the dominant element of their material (largest mass fraction), and the volumes of
+  materials lighter than 0.25 g/cm³ (gases, vacuum) are not drawn; materials with only a density
+  are grey. With `colorby=:level`, all the volumes are drawn with grey levels by depth;
+- `clip=:none` (volumes): `:x`, `:y`, `:z`, `:xy`, `:xz`, `:yz` or `:xyz` cuts away the region of
+  the world with positive coordinates along these axes (e.g. the quadrant x > 0, y > 0 for `:xy`),
+  to see the inside of the geometry: the volumes that cross it are drawn as their subtraction with
+  a box (with [`csg_mesh`](@ref)), and the ones inside it are not drawn;
+- any other keyword argument is passed to the Makie plotting function (`mesh!`, `wireframe!` or
+  `linesegments!`), and overrides the defaults, e.g. `draw(shape; color=:blue)`,
+  `draw(shape; color=(:red, 0.5))` or `draw(shape; wireframe=true, linewidth=2)`.
+
+The world volume itself is not drawn. The meshes of all the volumes are merged into a single mesh
+with the colors at the vertices (each volume is meshed once, whatever its number of placements),
+so that Makie draws large hierarchies with a single plot.
 """
 function draw end
 """

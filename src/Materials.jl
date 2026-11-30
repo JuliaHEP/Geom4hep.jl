@@ -91,6 +91,7 @@ end
 
 function _element(::Type{T}, name, symbol, Z, N, A, isotopes, abundances) where T
     iz = round(Int, Z)
+    isempty(symbol) && 1 <= iz <= length(_NIST_ELEMENTS) && (symbol = _NIST_ELEMENTS[iz].symbol)
     I = iz <= length(_NIST_ELEMENTS) ? _NIST_ELEMENTS[iz].I * eV : 0.0
     # Coulomb correction factor and Tsai's radiation length factor (Phys Rev. D50 3-1 (1994) 1254)
     az2 = (fine_structure_const * Z)^2

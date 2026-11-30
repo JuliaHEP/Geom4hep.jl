@@ -97,6 +97,66 @@ function GeometryBasics.mesh(shape::AbstractShape{T}; facets::Integer=64) where 
     GeometryBasics.Mesh(points, collect(GeometryBasics.faces(shape, facets)))
 end
 
+# Surface of revolution around z of the sections of a Polycone or Polyhedra, given as the radii at
+# their two z planes: [(z1, rmin1, rmax1, z2, rmin2, rmax2), ...] in increasing z. The closed
+# profile in the (r, z) plane (the outer radii going up, the inner radii going down) is revolved:
+# each edge of the profile gives a strip of quads around ϕ, at the angles `ϕs` with the radii scaled
+# by `scale`. The changes of radius between sections are horizontal edges of the profile, so that the
+# surface is closed. For a ϕ sector, the ϕ faces are the profile, triangulated with earcut (the
+# triangles are quads with a repeated vertex). Returns the points and the quad faces, oriented
+# outwards.
+function _revolution_mesh(::Type{T}, sections, ϕs, fullϕ::Bool, scale=one(T)) where T
+    profile = Tuple{T,T}[]                                     # (r, z) of the closed profile
+    addpoint!(r, z) = (isempty(profile) || profile[end] != (r, z)) && push!(profile, (r, z))
+    for (z1, _, rmax1, z2, _, rmax2) in sections
+        addpoint!(rmax1, z1); addpoint!(rmax2, z2)
+    end
+    for (z1, rmin1, _, z2, rmin2, _) in Iterators.reverse(sections)
+        addpoint!(rmin2, z2); addpoint!(rmin1, z1)
+    end
+    # merge the points closer than tol (the z planes of two sections, computed from their centres
+    # and half lengths, can differ by rounding errors), and remove the points in the middle of
+    # straight edges (earcut would make a triangle of zero area with them)
+    tol = 1e-9 * max(maximum(p -> max(abs(p[1]), abs(p[2])), profile), 1)
+    close(p, q) = abs(p[1] - q[1]) <= tol && abs(p[2] - q[2]) <= tol
+    collinear(a, p, b) = abs((p[1] - a[1]) * (b[2] - p[2]) - (p[2] - a[2]) * (b[1] - p[1])) <=
+                         tol * (abs(b[1] - a[1]) + abs(b[2] - a[2]))
+    changed = true
+    while changed && length(profile) > 3
+        changed = false
+        for j in eachindex(profile)
+            a, p, b = profile[mod1(j - 1, end)], profile[j], profile[mod1(j + 1, end)]
+            if close(a, p) || collinear(a, p, b)
+                deleteat!(profile, j)
+                changed = true
+                break
+            end
+        end
+    end
+    m = length(profile)
+    points = GeometryBasics.Point3{T}[]
+    for ϕ in ϕs, (r, z) in profile
+        s, c = sincos(ϕ)
+        push!(points, GeometryBasics.Point3{T}(r * scale * c, r * scale * s, z))
+    end
+    nϕ = length(ϕs)
+    idx(k, j) = (mod1(k, nϕ) - 1) * m + mod1(j, m)
+    quads = GeometryBasics.QuadFace{Int}[]
+    for k in 1:(fullϕ ? nϕ : nϕ - 1), j in 1:m
+        (r1, _), (r2, _) = profile[j], profile[mod1(j + 1, m)]
+        r1 == 0 && r2 == 0 && continue                         # on the axis
+        push!(quads, GeometryBasics.QuadFace{Int}(idx(k, j), idx(k + 1, j), idx(k + 1, j + 1), idx(k, j + 1)))
+    end
+    if !fullϕ                     # the ϕ faces: the profile, triangulated (as quads with a repeated vertex)
+        tris = GeometryBasics.earcut_triangulate([[GeometryBasics.Point{2,Float64}(r, z) for (r, z) in profile]])
+        for k in (1, nϕ), t in tris
+            a, b, c = (idx(k, convert(Int, j)) for j in t)
+            push!(quads, k == 1 ? GeometryBasics.QuadFace{Int}(a, b, c, c) : GeometryBasics.QuadFace{Int}(a, c, b, b))
+        end
+    end
+    return points, quads
+end
+
 """
     normal(shape, point)
 

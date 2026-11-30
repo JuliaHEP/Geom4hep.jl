@@ -134,6 +134,7 @@ using Random
         for s in shapes
             @test meshvolume(s) ≈ capacity(s) rtol = 1e-4
         end
-        @test length(coordinates(mesh(hollow))) == 2 * 4 * 9
+        # the profile of `hollow` has 7 corners (the step at z = 0 on the inner side), revolved at 8 angles
+        @test length(coordinates(mesh(hollow))) == 7 * 8
     end
 end
