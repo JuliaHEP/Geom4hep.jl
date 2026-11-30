@@ -17,8 +17,9 @@ cms = read_gdml(joinpath(gdmldir, "cms2018.gdml"), Float32)
 
 barrel = cms[1, 7, 1]
 world = world_volume(barrel)
-fig = Figure(size=(800, 600))
-draw!(LScene(fig[1, 1], show_axis=false), world; maxlevel=3)
+fig = Figure(size=(1200, 600))
+draw!(LScene(fig[1, 1], show_axis=false), world; maxlevel=4)
+draw!(LScene(fig[1, 2], show_axis=false), world; maxlevel=4, clip=:xy)
 fig
 
 model = close_geometry(world)
