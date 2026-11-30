@@ -28,7 +28,6 @@ function render(vol, file; maxlevel, clip=:xy, eye=nothing, lookat=nothing)
     cam3d!(scene.scene; eyeposition=Vec3f(eye...), lookat=Vec3f(lookat...), upvector=Vec3f(0, 1, 0), center=false)
     @time draw!(scene, vol; maxlevel, clip)
     save(file, fig; px_per_unit=1)
-    return fig
 end
 
 cms = read_gdml(joinpath(pkgdir(Geom4hep), "examples", "cms2018.gdml"), Float32)
