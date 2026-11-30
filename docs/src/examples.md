@@ -30,7 +30,7 @@ julia --project=docs docs/src/examples/Shapes.jl
 
 To run an example downloaded from these pages instead, put it in a directory with the
 [`Project.toml`](https://github.com/JuliaHEP/Geom4hep.jl/blob/master/docs/Project.toml) of the
-documentation, run `julia --project=. -e 'import Pkg; Pkg.add(url="https://github.com/JuliaHEP/Geom4hep.jl"); Pkg.instantiate()'`,
+documentation, run `julia --project=. -e 'import Pkg; Pkg.instantiate()'` (which installs the registered Geom4hep),
 and then the example, or open the notebook in Jupyter.
 
 The repository has more examples in the [`examples`](https://github.com/JuliaHEP/Geom4hep.jl/tree/master/examples)

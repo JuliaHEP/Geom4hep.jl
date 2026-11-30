@@ -1,6 +1,6 @@
 # Release Notes
 
-## Unreleased
+## 0.2.0 - 30-11-2026
 - New features:
     - Materials as in Geant4 (G4Isotope, G4Element, G4Material): elements by Z and molar mass (with
       the natural isotopes) or by isotopes, materials of a single element, compounds by number of

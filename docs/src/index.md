@@ -30,10 +30,16 @@ volumes.
 
 ## Installation
 
-Geom4hep.jl is not yet registered. Install it from GitHub:
+Geom4hep.jl is registered in the Julia General registry. Install it with the package manager:
 
 ```julia
 julia> using Pkg
+julia> Pkg.add("Geom4hep")
+```
+
+To use the development version (the `master` branch on GitHub) instead:
+
+```julia
 julia> Pkg.add(url="https://github.com/JuliaHEP/Geom4hep.jl")
 ```
 
