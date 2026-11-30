@@ -11,14 +11,14 @@
 # - `clip=:xy` cuts away the quadrant x > 0, y > 0 to see the inside of the detectors. The volumes
 #   that cross the quadrant are drawn as their subtraction with a box, computed on their meshes.
 #
-# The images below were made by running this example with GLMakie. GLMakie needs a display, so
-# they are not made when the documentation is built.
+# The images below are made when the documentation is built: GLMakie needs a display, and the
+# documentation is built on a virtual one (`xvfb-run`) in the CI.
 
 #md # !!! note "Note that"
 #md #     You can also download this example as a
 #md #     [Jupyter notebook](GDMLRendering.ipynb) and a plain
-#md #     [Julia source file](GDMLRendering.jl). Run it in the environment of the `examples`
-#md #     directory of the repository, which has GLMakie
+#md #     [Julia source file](GDMLRendering.jl). Run it in the environment of the documentation or of
+#md #     the `examples` directory of the repository, which have GLMakie
 #md #     (`julia --project=examples GDMLRendering.jl`). The images are saved in the current directory.
 #
 #md # #### Table of contents
