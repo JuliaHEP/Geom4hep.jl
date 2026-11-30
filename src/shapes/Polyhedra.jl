@@ -397,39 +397,15 @@ function distance_to_out(ph::Polyhedra{T}, point::Point3{T}, dir::Vector3{T})::T
 end
 
 #---Drawing functions-------------------------------------------------------------------------------
-#   Each section is drawn as a closed polyhedron: corners k = 0..n of the outer and inner polygons at
-#   both ends; outer and inner sides, the faces at the two z planes and the ϕ faces.
-function GeometryBasics.coordinates(ph::Polyhedra{T}, facets=36) where T<:AbstractFloat
-    n = ph.nsides
-    α = ph.Δϕ / n
-    points = Point3{T}[]
-    for sec in ph.sections, (z, rmin, rmax) in ((sec.z1, sec.rmin1, sec.rmax1), (sec.z2, sec.rmin2, sec.rmax2)), a in (rmax, rmin), k in 0:n
-        s, c = sincos(ph.ϕ₀ + k * α)
-        R = a / cos(α / 2)
-        push!(points, Point3{T}(R * c, R * s, z))
-    end
-    return points
+#   The surface of revolution of the profile of the sections (closed, also with changes of radius
+#   between sections), with the corners of the polygons (k = 0..n) as the angles: the radii are the
+#   distances to the sides, so the corners are at a / cos(α/2).
+function _polyhedra_mesh(ph::Polyhedra{T}) where T
+    n = Int(ph.nsides)
+    α = Float64(ph.Δϕ) / n
+    ϕs = [Float64(ph.ϕ₀) + k * α for k in (ph.fullϕ ? (0:n-1) : (0:n))]
+    secs = [(s.z1, s.rmin1, s.rmax1, s.z2, s.rmin2, s.rmax2) for s in ph.sections]
+    return _revolution_mesh(T, secs, ϕs, ph.fullϕ, 1 / cos(α / 2))
 end
-
-function GeometryBasics.faces(ph::Polyhedra{T}, facets=36) where T<:AbstractFloat
-    n = ph.nsides
-    quads = QuadFace{Int}[]
-    for i in eachindex(ph.sections)
-        off = (i - 1) * 4 * (n + 1)
-        O1(k) = off + k + 1                  # outer and inner corners at z1 and z2
-        I1(k) = off + (n + 1) + k + 1
-        O2(k) = off + 2(n + 1) + k + 1
-        I2(k) = off + 3(n + 1) + k + 1
-        for k in 0:n-1
-            push!(quads, QuadFace{Int}(O1(k), O1(k+1), O2(k+1), O2(k)))    # outer side
-            push!(quads, QuadFace{Int}(I1(k), I2(k), I2(k+1), I1(k+1)))    # inner side
-            push!(quads, QuadFace{Int}(O1(k), I1(k), I1(k+1), O1(k+1)))    # bottom
-            push!(quads, QuadFace{Int}(O2(k), O2(k+1), I2(k+1), I2(k)))    # top
-        end
-        if !ph.fullϕ
-            push!(quads, QuadFace{Int}(O1(0), O2(0), I2(0), I1(0)))        # ϕ₀ face
-            push!(quads, QuadFace{Int}(O1(n), I1(n), I2(n), O2(n)))        # ϕ₀ + Δϕ face
-        end
-    end
-    return quads
-end
+GeometryBasics.coordinates(ph::Polyhedra{T}, facets=36) where T<:AbstractFloat = _polyhedra_mesh(ph)[1]
+GeometryBasics.faces(ph::Polyhedra{T}, facets=36) where T<:AbstractFloat = _polyhedra_mesh(ph)[2]

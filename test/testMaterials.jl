@@ -33,6 +33,7 @@ end
         n = Element{T}("N", "N", [Isotope{T}("N14", 7, 14, 14.0031g / mole), Isotope{T}("N15", 7, 15, 15.0001g / mole)], [99.632, 0.368])
         @test n.A ≈ T((0.99632 * 14.0031 + 0.00368 * 15.0001)g / mole)
         @test sum(n.abundances) ≈ 1
+        @test Element{T}("N", "", n.isotopes, n.abundances).symbol == "N"    # symbol of the NIST data
         @test_throws ArgumentError Element{T}("X", "X", [fe56, Isotope{T}("O16", 8, 16)], [1, 1])
         @test_throws ArgumentError Element{T}("X", "X", 0, 1g / mole)
     end

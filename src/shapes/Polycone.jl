@@ -35,9 +35,18 @@ function Base.show(io::IO, pcone::Polycone{T}) where T
 end
 
 
+# The surface of revolution of the profile of the sections (closed, also with changes of radius
+# between sections), with the number of segments in ϕ of the cones
 function GeometryBasics.mesh(pcone::Polycone{T}; facets::Integer=64) where T
-    N = length(pcone.sections)
-    merge([Mesh(map(x-> _gbpoint(x + Vector3{T}(0,0,pcone.zᵢ[i])), coordinates(pcone.sections[i], facets)), collect(faces(pcone.sections[i], facets))) for i in 1:N])
+    (; sections, zᵢ, ϕ₀, Δϕ) = pcone
+    fullϕ = Δϕ >= T(2π)
+    nf = fullϕ ? facets : round(Int, facets / 2π * Δϕ)
+    nseg = max(div(nf, 2), 4)
+    ϕ0, dϕ = Float64(ϕ₀), Float64(Δϕ)
+    ϕs = fullϕ ? [ϕ0 + 2π * k / nseg for k in 0:nseg-1] : [ϕ0 + dϕ * k / nseg for k in 0:nseg]
+    secs = [(zᵢ[i] - c.z, c.rmin1, c.rmax1, zᵢ[i] + c.z, c.rmin2, c.rmax2) for (i, c) in enumerate(sections)]
+    points, quads = _revolution_mesh(T, secs, ϕs, fullϕ)
+    return Mesh(points, quads)
 end
 
 #---Basic functionality-----------------------------------------------------------------------------

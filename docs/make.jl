@@ -3,6 +3,7 @@ using Documenter, Literate, Geom4hep
 const examplesdir = joinpath(@__DIR__, "src/examples")
 
 #---Convert the Literate examples (.lit) to Markdown pages (executed), notebooks and scripts---------
+#   GDMLRendering uses GLMakie, which needs a display (in the CI, the build runs with `xvfb-run`)
 function process_literate(names...)
     mds = String[]
     for name in names
@@ -12,7 +13,8 @@ function process_literate(names...)
     return mds
 end
 
-example_mds = process_literate("Shapes", "Volumes", "Navigation", "GDML", "RoundCube", "Benchmarks")
+example_mds = process_literate("Shapes", "Volumes", "Navigation", "GDML", "GDMLRendering", "RoundCube",
+                               "Benchmarks")
 
 #---Build the documentation-----------------------------------------------------------------------
 makedocs(;

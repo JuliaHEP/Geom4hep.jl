@@ -16,7 +16,10 @@ using Random
     upcone = Sphere{T}(0, 50, 0, 3π/2, π/6, π/3)     # cone θ ≥ 30°, z ≥ 0 plane, concave ϕ wedge
 
     @testset "construction" begin
-        @test_throws ErrorException Sphere{T}(0, 50, 0, 2π, π/2, 2π/3)    # θ beyond π
+        # θ₀ + Δθ beyond π is up to π, as in G4Sphere (in the LHCb GDML file it is π + 7e-8)
+        @test Sphere{T}(0, 50, 0, 2π, π/2, 2π/3).Δθ ≈ T(π/2)
+        @test Sphere{T}(0, 50, 0, 2π, 2.7183553699872394, 0.4232373501815809).Δθ ≈ T(π - 2.7183553699872394)
+        @test_throws ErrorException Sphere{T}(0, 50, 0, 2π, -0.1, 1)     # θ₀ < 0
         @test_throws ErrorException Sphere{T}(50, 40)
         @test extent(upper) == (Point3{T}(-50, -50, 0), Point3{T}(50, 50, 50))
         @test extent(lower) == (Point3{T}(-50, -50, -50), Point3{T}(50, 50, 0))

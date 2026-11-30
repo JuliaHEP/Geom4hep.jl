@@ -21,6 +21,32 @@
     - `xray(...; quantity=:radlen)` and `quantity=:nuclen`: images of the material budget in
       radiation or nuclear interaction lengths. The flat model (`FlatMaterial`) carries the
       radiation and interaction lengths and the electron density ([#27](https://github.com/JuliaHEP/Geom4hep.jl/pull/27)).
+    - `draw` of volumes: the volumes are colored by the dominant element of their material (as in
+      Geant4.jl), and the volumes of gases and vacuum are not drawn (`colorby=:level` for the grey
+      levels by depth). The meshes of all the volumes are merged into a single mesh with colors at
+      the vertices, and each volume is meshed once: large geometries are drawn with a single Makie
+      plot, with the triangles sorted by depth in CairoMakie ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
+    - `draw(volume; clip=:xy)` (or `:x`, `:y`, `:z`, `:xz`, `:yz`, `:xyz`) cuts away the region
+      with positive coordinates along these axes to see the inside of the geometry (as in
+      Geant4.jl) ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
+    - GDML Rendering example: the CMS and LHCb detectors rendered with GLMakie (colors by material,
+      clipping), as the GDML rendering examples of Geant4.jl. The LHCb GDML file is downloaded from
+      the repository of Geant4.jl ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
+- Fixes:
+    - `Sphere`: θ₀ + Δθ beyond π is up to π, as in G4Sphere (the GDML file of LHCb has spheres with
+      θ₀ + Δθ = π + 7e-8) ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
+    - Meshes of the frusta with steep faces (e.g. a `Trd` with a square base much larger than its
+      top): the base was oriented inwards, and the boolean shapes with them were wrong. The
+      triangles are now oriented by the normal of the shape at their centroid ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
+    - The elements read from GDML without a `formula` take the symbol of the NIST data ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
+    - Meshes of `Polycone` and `Polyhedra` with changes of radius between sections: the mesh was
+      the union of the closed meshes of the sections, with overlapping caps, and the boolean
+      operations on it (`clip` of `draw`) gave spurious faces. The mesh is now the surface of
+      revolution of the profile of the shape, closed also for ϕ sectors. The points are computed in
+      double precision, and oriented outwards by construction (the orientation with the normals of
+      the shape failed for thin walls, e.g. the bellows of the LHCb beam pipe, and for sectors in
+      single precision, and the booleans with them were wrong)
+      ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
 - Breaking changes:
     - `Isotope{T}(name, Z, N, A)` takes `Z` before `N` (as G4Isotope), and the molar mass is the
       field `A` (was `Amass`).

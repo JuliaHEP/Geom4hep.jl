@@ -28,6 +28,71 @@ import GeometryBasics
         @test all(e -> haskey(edges, (e[2], e[1])), keys(edges))
         @test signed_volume(P, F) ≈ capacity(s) rtol = 0.02
     end
+    @testset "steep frustums" begin
+        # the normals at the corners of the base of a steep frustum point up: the base was oriented
+        # inwards, and the subtraction of a box from it was wrong
+        trd = Trd{T}(250, 100, 250, 100, 100)
+        m = shape_to_mesh(trd)
+        @test signed_volume(GeometryBasics.coordinates(m), GeometryBasics.faces(m)) ≈ capacity(trd) rtol = 1e-5
+        cut = BooleanSubtraction(trd, Box{T}(1000, 1000, 1000), Transformation3D{T}(1000 - 0.01, 0, 0))
+        m = csg_mesh(cut)
+        P = GeometryBasics.coordinates(m)
+        @test maximum(p -> p[1], P) < 0
+        @test signed_volume(P, GeometryBasics.faces(m)) ≈ capacity(trd) / 2 rtol = 1e-3
+    end
+    @testset "sections with steps" begin
+        # polycones and polyhedra with changes of radius between sections (two z planes at the same
+        # z), full and sectors: the mesh was the union of the closed meshes of the sections, with
+        # overlapping caps, and the subtraction of a box from it had spurious faces
+        function edge_uses(m)
+            pts, tris = Geom4hep._welded_triangles(Geom4hep.Point3{Float64}.(GeometryBasics.coordinates(m)), GeometryBasics.faces(m))
+            uses = Dict{Tuple{Int,Int},Int}()
+            for t in tris, k in 1:3
+                e = minmax(t[k], t[mod1(k + 1, 3)])
+                uses[e] = get(uses, e, 0) + 1
+            end
+            return values(uses)
+        end
+        rmin, rmax, z = [0, 10, 5, 5, 5], [20, 30, 15, 25, 25], [-10, 0, 0, 20, 30]
+        for s in (Polycone{T}(rmin, rmax, z, 0, 2π), Polycone{T}(rmin, rmax, z, 0.3, 1.5),
+                  Polyhedra{T}(6, rmin, rmax, z), Polyhedra{T}(6, rmin, rmax, z, 0.3, 1.5))
+            @test all(==(2), edge_uses(GeometryBasics.mesh(s)))         # closed
+            m = shape_to_mesh(s)
+            @test signed_volume(GeometryBasics.coordinates(m), GeometryBasics.faces(m)) ≈ capacity(s) rtol = 0.02
+            cut = BooleanSubtraction(s, Box{T}(100, 100, 100), Transformation3D{T}(100 - T(0.01), 0, 0))
+            P = GeometryBasics.coordinates(csg_mesh(cut))
+            lo, hi = extent(s)
+            @test maximum(p -> p[1], P) < 0
+            @test all(p -> all(lo .- T(1e-3) .<= Point3{T}(p) .<= hi .+ T(1e-3)), P)   # no faces of the box
+        end
+    end
+    @testset "thin polycones" begin
+        # the meshes of polycones are oriented by construction: orienting them with the normals of
+        # the shape failed for thin walls (corrugated cones and bellows of the LHCb beam pipe)
+        z = T[0, 4, 8, 12, 16, 20, 24, 28]
+        rmin = T[5, 11, 6, 12, 7, 13, 8, 14]
+        cone = Polycone{T}(rmin, rmin .+ T(0.076), z, 1.658, 2.967)
+        bellow = Polycone{T}(T[71, 71, 89.5, 71, 89.5, 71, 71, 71], T[90, 90, 90, 90, 90, 71.5, 90, 71.5],
+                             T[-32.75, -32.25, -32.25, -27.75, -27.75, -27.25, -27.25, -22.75], 0, 2π)
+        for s in (cone, bellow)
+            m = shape_to_mesh(s)
+            @test signed_volume(GeometryBasics.coordinates(m), GeometryBasics.faces(m)) ≈ capacity(s) rtol = 0.02
+        end
+    end
+    @testset "single precision sector" begin
+        # the HEC sectors of CMS (one-sided polyhedra over ϕ = 350°..370°): in Float32 the points of
+        # the mesh were off the ϕ faces by more than the tolerance, a triangle of a ϕ face was
+        # oriented inwards, and the subtraction of a box kept a face of the box
+        ph = Polyhedra{T}(1, T[1775, 1775, 1775, 2770.71, 2813.42, 2813.42], T[1866.5, 1866.5, 1927.03, 2870, 2870, 2870],
+                          T[3242, 3704.6, 3750.22, 4460.79, 4491.27, 5541], deg2rad(350.0), deg2rad(20.0))   # as from GDML
+        place = Transformation3D{T}(3679.2947, 3679.2947, 0) *
+                inv(Transformation3D{T}(Geom4hep.RotMatrix3{T}(1, 0, 0, 0, -1, -8.742278e-8, 0, 8.742278e-8, -1), Vector3{T}(0, 0, 0)))
+        cut = BooleanSubtraction(ph, Box{T}(3679.3047, 3679.3047, 6399.855), place)
+        lo, hi = extent(ph)
+        P = GeometryBasics.coordinates(csg_mesh(cut))
+        @test all(p -> all(lo .- 1 .<= Point3{T}(p) .<= hi .+ 1), P)
+        @test minimum(p -> p[2], P) > -1                 # the half y < 0 (y > 0 in the world) is cut
+    end
     @testset "csg_mesh coplanar faces" begin
         a = Box{T}(1, 1, 1)
         # touching boxes: the common face (x = 1) disappears, and the fragments of the other faces

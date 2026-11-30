@@ -28,7 +28,7 @@ function shape_to_mesh(shape::AbstractShape{T}; facets::Integer=64,
 
     # normals of the shape at the vertices (zero for the vertices not on the surface)
     vnormals = [Vector3{Float64}(normal(shape, Point3{T}(p))) for p in pts]
-    _orient!(tris, pts, vnormals)
+    _oriented_mesh(shape) || _orient!(tris, pts, vnormals, shape)
 
     # unit normals of the triangles and the triangles around each vertex
     fnormals = [_triangle_normal(pts, t) for t in tris]
@@ -107,10 +107,37 @@ function _corner_angle(pts, t, v)
     return atan(norm(a × b), a ⋅ b)
 end
 
-# Orient the triangles outwards. A triangle is oriented by the normals of the shape at its vertices
-# when they are on the surface. The others take the orientation of their neighbours, and the
-# components with no vertex on the surface are oriented with the sign of their volume.
-function _orient!(tris, pts, vnormals)
+# Whether the faces of the mesh of a shape are oriented outwards by construction (then they are not
+# oriented with the normals of the shape, which is fragile for thin features)
+_oriented_mesh(::AbstractShape) = false
+_oriented_mesh(::Union{Polycone,Polyhedra}) = true
+
+# Orient the triangles outwards. A triangle is oriented by the normal of the shape at its centroid
+# when it is on the surface (the centroid of a flat face is on the face, and its normal is the one
+# of the face), or else by the normals at its vertices when they are on the surface (the normal at a
+# vertex is the average of the normals of the faces that meet there, and can point away from one of
+# them, e.g. at the corners of the base of a steep Trd). The others take the orientation of their
+# neighbours, and the components with no vertex on the surface are oriented with the sign of their
+# volume.
+function _orient!(tris, pts, vnormals, shape::AbstractShape{T}) where T
+    lo, hi = extent(shape)
+    δ = max(10 * tolerance(T), 1e-6 * maximum(hi - lo))
+    cnormals = map(tris) do t
+        c = (pts[t[1]] + pts[t[2]] + pts[t[3]]) / 3
+        n = Vector3{Float64}(normal(shape, Point3{T}(c)))
+        iszero(n) || return n
+        # the centroid is not on the surface within the tolerance (rounding errors of the mesh in
+        # single precision): the side of the triangle that is outside the shape, if it is clear
+        tn = _triangle_normal(pts, t)
+        front, back = inside(shape, Point3{T}(c + δ * tn)), inside(shape, Point3{T}(c - δ * tn))
+        front == kOutside && back == kInside && return tn
+        front == kInside && back == kOutside && return -tn
+        return zero(Vector3{Float64})
+    end
+    return _orient!(tris, pts, vnormals, cnormals)
+end
+
+function _orient!(tris, pts, vnormals, cnormals=nothing)
     flip(t) = (t[1], t[3], t[2])
     edges = Dict{Tuple{Int,Int},Vector{Int}}()
     for (i, t) in enumerate(tris), k in 1:3
@@ -120,7 +147,8 @@ function _orient!(tris, pts, vnormals)
     done = falses(length(tris))
     queue = Int[]
     for (i, t) in enumerate(tris)
-        s = (vnormals[t[1]] + vnormals[t[2]] + vnormals[t[3]]) ⋅ _triangle_normal(pts, t)
+        n = isnothing(cnormals) || iszero(cnormals[i]) ? vnormals[t[1]] + vnormals[t[2]] + vnormals[t[3]] : cnormals[i]
+        s = n ⋅ _triangle_normal(pts, t)
         abs(s) > 0.1 || continue
         s < 0 && (tris[i] = flip(t))
         done[i] = true
