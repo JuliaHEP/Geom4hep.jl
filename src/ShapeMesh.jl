@@ -28,7 +28,7 @@ function shape_to_mesh(shape::AbstractShape{T}; facets::Integer=64,
 
     # normals of the shape at the vertices (zero for the vertices not on the surface)
     vnormals = [Vector3{Float64}(normal(shape, Point3{T}(p))) for p in pts]
-    _orient!(tris, pts, vnormals, shape)
+    _oriented_mesh(shape) || _orient!(tris, pts, vnormals, shape)
 
     # unit normals of the triangles and the triangles around each vertex
     fnormals = [_triangle_normal(pts, t) for t in tris]
@@ -106,6 +106,11 @@ function _corner_angle(pts, t, v)
     a, b = pts[t[mod1(i + 1, 3)]] - pts[v], pts[t[mod1(i + 2, 3)]] - pts[v]
     return atan(norm(a × b), a ⋅ b)
 end
+
+# Whether the faces of the mesh of a shape are oriented outwards by construction (then they are not
+# oriented with the normals of the shape, which is fragile for thin features)
+_oriented_mesh(::AbstractShape) = false
+_oriented_mesh(::Union{Polycone,Polyhedra}) = true
 
 # Orient the triangles outwards. A triangle is oriented by the normal of the shape at its centroid
 # when it is on the surface (the centroid of a flat face is on the face, and its normal is the one

@@ -66,6 +66,19 @@ import GeometryBasics
             @test all(p -> all(lo .- T(1e-3) .<= Point3{T}(p) .<= hi .+ T(1e-3)), P)   # no faces of the box
         end
     end
+    @testset "thin polycones" begin
+        # the meshes of polycones are oriented by construction: orienting them with the normals of
+        # the shape failed for thin walls (corrugated cones and bellows of the LHCb beam pipe)
+        z = T[0, 4, 8, 12, 16, 20, 24, 28]
+        rmin = T[5, 11, 6, 12, 7, 13, 8, 14]
+        cone = Polycone{T}(rmin, rmin .+ T(0.076), z, 1.658, 2.967)
+        bellow = Polycone{T}(T[71, 71, 89.5, 71, 89.5, 71, 71, 71], T[90, 90, 90, 90, 90, 71.5, 90, 71.5],
+                             T[-32.75, -32.25, -32.25, -27.75, -27.75, -27.25, -27.25, -22.75], 0, 2π)
+        for s in (cone, bellow)
+            m = shape_to_mesh(s)
+            @test signed_volume(GeometryBasics.coordinates(m), GeometryBasics.faces(m)) ≈ capacity(s) rtol = 0.02
+        end
+    end
     @testset "single precision sector" begin
         # the HEC sectors of CMS (one-sided polyhedra over ϕ = 350°..370°): in Float32 the points of
         # the mesh were off the ϕ faces by more than the tolerance, a triangle of a ϕ face was

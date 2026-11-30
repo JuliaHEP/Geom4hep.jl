@@ -198,7 +198,7 @@ function csg_polygons(shape::AbstractShape{T}, t::Transformation3D{T}, facets, e
     m = GeometryBasics.mesh(shape; facets)
     pts, tris = _welded_triangles(Point3{Float64}.(coordinates(m)), faces(m))
     vnormals = [Vector3{Float64}(normal(shape, Point3{T}(p))) for p in pts]
-    _orient!(tris, pts, vnormals, shape)
+    _oriented_mesh(shape) || _orient!(tris, pts, vnormals, shape)
     tpts = [Point3{Float64}(Point3{T}(p) * t) for p in pts]
     return [CSGPolygon([tpts[i] for i in tri]) for tri in tris]
 end

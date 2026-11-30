@@ -33,7 +33,7 @@ struct Sphere{T<:AbstractFloat} <: AbstractShape{T}
         0 <= rmin < rmax || error("Sphere: invalid radii rmin=$rmin, rmax=$rmax")
         close(a, b) = abs(a - b) < 1e-9
         θ₁ = θ₀ + Δθ
-        close(θ₁, π) && (θ₁ = π)
+        (close(θ₁, π) || θ₁ > π) && (θ₁ = π)          # as G4Sphere: θ₀ + Δθ >= π is up to π
         (0 <= θ₀ < θ₁ <= π) || error("Sphere: invalid θ range ($θ₀, $(θ₀ + Δθ))")
         # cos and sin of the boundary angles, exact for the special values
         cs(θ) = close(θ, 0) ? (1, 0) : close(θ, π/2) ? (0, 1) : close(θ, π) ? (-1, 0) : (cos(θ), sin(θ))

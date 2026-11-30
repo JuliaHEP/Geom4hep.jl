@@ -12,13 +12,15 @@ or a plain Julia script.
 | [Volumes](examples/Volumes.md) | Building a hierarchy of volumes and drawing it |
 | [Navigation](examples/Navigation.md) | Closing a geometry, following rays through it and X-ray images |
 | [GDML](examples/GDML.md) | Reading GDML files: the CMS 2018 detector |
+| [GDML Rendering](examples/GDMLRendering.md) | Rendering the CMS and LHCb detectors with GLMakie (not run when building the documentation) |
 | [RoundCube](examples/RoundCube.md) | Porting a Geant4 solid built from boolean operations, and checking it |
 | [Benchmarks](examples/Benchmarks.md) | Timing the shape functions with the methodology of VecGeom |
 
 ## Setting up an environment
 
 The examples use extra packages for plotting (`CairoMakie` or `GLMakie`). The simplest way to run them
-is with the environment of this documentation, which lists every package they need:
+is with the environment of this documentation, which lists every package they need (except GLMakie,
+used by the GDML Rendering example: run it in the environment of the `examples` directory):
 
 ```bash
 git clone https://github.com/JuliaHEP/Geom4hep.jl.git

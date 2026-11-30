@@ -29,7 +29,12 @@
     - `draw(volume; clip=:xy)` (or `:x`, `:y`, `:z`, `:xz`, `:yz`, `:xyz`) cuts away the region
       with positive coordinates along these axes to see the inside of the geometry (as in
       Geant4.jl) ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
+    - GDML Rendering example: the CMS and LHCb detectors rendered with GLMakie (colors by material,
+      clipping), as the GDML rendering examples of Geant4.jl. The LHCb GDML file is downloaded from
+      the repository of Geant4.jl ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
 - Fixes:
+    - `Sphere`: θ₀ + Δθ beyond π is up to π, as in G4Sphere (the GDML file of LHCb has spheres with
+      θ₀ + Δθ = π + 7e-8) ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
     - Meshes of the frusta with steep faces (e.g. a `Trd` with a square base much larger than its
       top): the base was oriented inwards, and the boolean shapes with them were wrong. The
       triangles are now oriented by the normal of the shape at their centroid ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
@@ -38,8 +43,9 @@
       the union of the closed meshes of the sections, with overlapping caps, and the boolean
       operations on it (`clip` of `draw`) gave spurious faces. The mesh is now the surface of
       revolution of the profile of the shape, closed also for ϕ sectors. The points are computed in
-      double precision, so that they are on the surfaces also in single precision (a face of a
-      sector was oriented inwards in Float32, and its booleans were wrong)
+      double precision, and oriented outwards by construction (the orientation with the normals of
+      the shape failed for thin walls, e.g. the bellows of the LHCb beam pipe, and for sectors in
+      single precision, and the booleans with them were wrong)
       ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
 - Breaking changes:
     - `Isotope{T}(name, Z, N, A)` takes `Z` before `N` (as G4Isotope), and the molar mass is the
