@@ -54,6 +54,8 @@ draw!(LScene(fig[1, 1], show_axis=false), world; maxlevel=4)
 draw!(LScene(fig[1, 2], show_axis=false), world; maxlevel=4, clip=:xy)
 fig
 
+# The [GDML Rendering](GDMLRendering.md) example renders the CMS and LHCb detectors with GLMakie.
+
 # ## X-ray images
 # The X-ray images integrate the density along rays parallel to the axes, through the navigator
 # of the closed geometry model.
