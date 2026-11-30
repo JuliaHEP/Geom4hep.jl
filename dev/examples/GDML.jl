@@ -9,7 +9,7 @@ world = read_gdml(joinpath(gdmldir, "polyhedra.gdml"))
 fig = Figure(size=(1000, 400))
 draw!(LScene(fig[1, 1], show_axis=false), world)
 draw!(LScene(fig[1, 2], show_axis=false), read_gdml(joinpath(gdmldir, "torus.gdml")))
-draw!(LScene(fig[1, 3], show_axis=false), read_gdml(joinpath(gdmldir, "polycones.gdml")))
+draw!(LScene(fig[1, 3], show_axis=false), read_gdml(joinpath(gdmldir, "polycones.gdml")); colorby=:level)
 fig
 
 cms = read_gdml(joinpath(gdmldir, "cms2018.gdml"), Float32)
