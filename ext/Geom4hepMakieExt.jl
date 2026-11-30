@@ -95,8 +95,11 @@ function clipped_mesh(vol::Volume{T}, t::Transformation3D{T}, cache::Dict, clipp
         hi .= max.(hi, pw)
     end
     isempty(mesh_points(m)) && return m
+    # The volumes that end within eps of the planes of the region are not cut: cutting them would
+    # remove (or leave) a sliver of width eps along a face parallel to the cutter, which is fragile
+    # in single precision (e.g. volumes that end at the plane x = 0 in the other quadrants)
     all(a -> lo[a] >= -clipper.eps, clipper.axes) && return nothing       # all in the region
-    any(a -> hi[a] <= -clipper.eps, clipper.axes) && return m             # all outside
+    any(a -> hi[a] <= clipper.eps, clipper.axes) && return m              # all outside
     # placement of the cutter in the frame of the volume: world -> cutter after local -> world
     cut = Geom4hep.BooleanSubtraction(vol.shape, clipper.cutter, clipper.placement * inv(t))
     return local_mesh(cut)

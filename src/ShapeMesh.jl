@@ -115,7 +115,20 @@ end
 # neighbours, and the components with no vertex on the surface are oriented with the sign of their
 # volume.
 function _orient!(tris, pts, vnormals, shape::AbstractShape{T}) where T
-    cnormals = [Vector3{Float64}(normal(shape, Point3{T}((pts[t[1]] + pts[t[2]] + pts[t[3]]) / 3))) for t in tris]
+    lo, hi = extent(shape)
+    δ = max(10 * tolerance(T), 1e-6 * maximum(hi - lo))
+    cnormals = map(tris) do t
+        c = (pts[t[1]] + pts[t[2]] + pts[t[3]]) / 3
+        n = Vector3{Float64}(normal(shape, Point3{T}(c)))
+        iszero(n) || return n
+        # the centroid is not on the surface within the tolerance (rounding errors of the mesh in
+        # single precision): the side of the triangle that is outside the shape, if it is clear
+        tn = _triangle_normal(pts, t)
+        front, back = inside(shape, Point3{T}(c + δ * tn)), inside(shape, Point3{T}(c - δ * tn))
+        front == kOutside && back == kInside && return tn
+        front == kInside && back == kOutside && return -tn
+        return zero(Vector3{Float64})
+    end
     return _orient!(tris, pts, vnormals, cnormals)
 end
 

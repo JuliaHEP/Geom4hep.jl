@@ -104,10 +104,12 @@ end
 # by `scale`. The changes of radius between sections are horizontal edges of the profile, so that the
 # surface is closed. For a ϕ sector, the ϕ faces are the profile, triangulated with earcut (the
 # triangles are quads with a repeated vertex). Returns the points and the quad faces, oriented
-# outwards.
-function _revolution_mesh(::Type{T}, sections, ϕs, fullϕ::Bool, scale=one(T)) where T
-    profile = Tuple{T,T}[]                                     # (r, z) of the closed profile
-    addpoint!(r, z) = (isempty(profile) || profile[end] != (r, z)) && push!(profile, (r, z))
+# outwards. The points are computed in double precision (`ϕs` and `scale` are Float64) and rounded
+# to `T` at the end, so that they are on the surfaces of the shape within its tolerance also in
+# single precision.
+function _revolution_mesh(::Type{T}, sections, ϕs, fullϕ::Bool, scale::Float64=1.0) where T
+    profile = Tuple{Float64,Float64}[]                         # (r, z) of the closed profile
+    addpoint!(r, z) = (isempty(profile) || profile[end] != (r, z)) && push!(profile, (Float64(r), Float64(z)))
     for (z1, _, rmax1, z2, _, rmax2) in sections
         addpoint!(rmax1, z1); addpoint!(rmax2, z2)
     end
@@ -117,7 +119,7 @@ function _revolution_mesh(::Type{T}, sections, ϕs, fullϕ::Bool, scale=one(T)) 
     # merge the points closer than tol (the z planes of two sections, computed from their centres
     # and half lengths, can differ by rounding errors), and remove the points in the middle of
     # straight edges (earcut would make a triangle of zero area with them)
-    tol = 1e-9 * max(maximum(p -> max(abs(p[1]), abs(p[2])), profile), 1)
+    tol = max(1e-9, 16 * eps(T)) * max(maximum(p -> max(abs(p[1]), abs(p[2])), profile), 1)
     close(p, q) = abs(p[1] - q[1]) <= tol && abs(p[2] - q[2]) <= tol
     collinear(a, p, b) = abs((p[1] - a[1]) * (b[2] - p[2]) - (p[2] - a[2]) * (b[1] - p[1])) <=
                          tol * (abs(b[1] - a[1]) + abs(b[2] - a[2]))
@@ -136,7 +138,7 @@ function _revolution_mesh(::Type{T}, sections, ϕs, fullϕ::Bool, scale=one(T)) 
     m = length(profile)
     points = GeometryBasics.Point3{T}[]
     for ϕ in ϕs, (r, z) in profile
-        s, c = sincos(ϕ)
+        s, c = sincos(Float64(ϕ))
         push!(points, GeometryBasics.Point3{T}(r * scale * c, r * scale * s, z))
     end
     nϕ = length(ϕs)

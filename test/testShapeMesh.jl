@@ -66,6 +66,20 @@ import GeometryBasics
             @test all(p -> all(lo .- T(1e-3) .<= Point3{T}(p) .<= hi .+ T(1e-3)), P)   # no faces of the box
         end
     end
+    @testset "single precision sector" begin
+        # the HEC sectors of CMS (one-sided polyhedra over ϕ = 350°..370°): in Float32 the points of
+        # the mesh were off the ϕ faces by more than the tolerance, a triangle of a ϕ face was
+        # oriented inwards, and the subtraction of a box kept a face of the box
+        ph = Polyhedra{T}(1, T[1775, 1775, 1775, 2770.71, 2813.42, 2813.42], T[1866.5, 1866.5, 1927.03, 2870, 2870, 2870],
+                          T[3242, 3704.6, 3750.22, 4460.79, 4491.27, 5541], deg2rad(350.0), deg2rad(20.0))   # as from GDML
+        place = Transformation3D{T}(3679.2947, 3679.2947, 0) *
+                inv(Transformation3D{T}(Geom4hep.RotMatrix3{T}(1, 0, 0, 0, -1, -8.742278e-8, 0, 8.742278e-8, -1), Vector3{T}(0, 0, 0)))
+        cut = BooleanSubtraction(ph, Box{T}(3679.3047, 3679.3047, 6399.855), place)
+        lo, hi = extent(ph)
+        P = GeometryBasics.coordinates(csg_mesh(cut))
+        @test all(p -> all(lo .- 1 .<= Point3{T}(p) .<= hi .+ 1), P)
+        @test minimum(p -> p[2], P) > -1                 # the half y < 0 (y > 0 in the world) is cut
+    end
     @testset "csg_mesh coplanar faces" begin
         a = Box{T}(1, 1, 1)
         # touching boxes: the common face (x = 1) disappears, and the fragments of the other faces

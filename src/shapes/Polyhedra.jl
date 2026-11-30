@@ -402,8 +402,8 @@ end
 #   distances to the sides, so the corners are at a / cos(α/2).
 function _polyhedra_mesh(ph::Polyhedra{T}) where T
     n = Int(ph.nsides)
-    α = ph.Δϕ / n
-    ϕs = [ph.ϕ₀ + k * α for k in (ph.fullϕ ? (0:n-1) : (0:n))]
+    α = Float64(ph.Δϕ) / n
+    ϕs = [Float64(ph.ϕ₀) + k * α for k in (ph.fullϕ ? (0:n-1) : (0:n))]
     secs = [(s.z1, s.rmin1, s.rmax1, s.z2, s.rmin2, s.rmax2) for s in ph.sections]
     return _revolution_mesh(T, secs, ϕs, ph.fullϕ, 1 / cos(α / 2))
 end

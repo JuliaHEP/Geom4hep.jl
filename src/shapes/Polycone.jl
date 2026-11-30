@@ -40,9 +40,10 @@ end
 function GeometryBasics.mesh(pcone::Polycone{T}; facets::Integer=64) where T
     (; sections, zᵢ, ϕ₀, Δϕ) = pcone
     fullϕ = Δϕ >= T(2π)
-    nf = fullϕ ? facets : round(Int, facets / T(2π) * Δϕ)
+    nf = fullϕ ? facets : round(Int, facets / 2π * Δϕ)
     nseg = max(div(nf, 2), 4)
-    ϕs = fullϕ ? [ϕ₀ + T(2π) * k / nseg for k in 0:nseg-1] : [ϕ₀ + Δϕ * k / nseg for k in 0:nseg]
+    ϕ0, dϕ = Float64(ϕ₀), Float64(Δϕ)
+    ϕs = fullϕ ? [ϕ0 + 2π * k / nseg for k in 0:nseg-1] : [ϕ0 + dϕ * k / nseg for k in 0:nseg]
     secs = [(zᵢ[i] - c.z, c.rmin1, c.rmax1, zᵢ[i] + c.z, c.rmin2, c.rmax2) for (i, c) in enumerate(sections)]
     points, quads = _revolution_mesh(T, secs, ϕs, fullϕ)
     return Mesh(points, quads)

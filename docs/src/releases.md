@@ -37,7 +37,10 @@
     - Meshes of `Polycone` and `Polyhedra` with changes of radius between sections: the mesh was
       the union of the closed meshes of the sections, with overlapping caps, and the boolean
       operations on it (`clip` of `draw`) gave spurious faces. The mesh is now the surface of
-      revolution of the profile of the shape, closed also for ϕ sectors ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
+      revolution of the profile of the shape, closed also for ϕ sectors. The points are computed in
+      double precision, so that they are on the surfaces also in single precision (a face of a
+      sector was oriented inwards in Float32, and its booleans were wrong)
+      ([#28](https://github.com/JuliaHEP/Geom4hep.jl/pull/28)).
 - Breaking changes:
     - `Isotope{T}(name, Z, N, A)` takes `Z` before `N` (as G4Isotope), and the molar mass is the
       field `A` (was `Amass`).
