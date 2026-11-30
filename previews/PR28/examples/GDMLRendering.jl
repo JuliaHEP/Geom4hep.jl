@@ -44,7 +44,7 @@ lhcbfile = joinpath(tempdir(), "LHCb_Upgrade_fullLHCb.gdml")
 isfile(lhcbfile) || Downloads.download(url, lhcbfile)
 lhcb = read_gdml(lhcbfile, Float32);
 
-render(lhcb, "LHCb.png"; maxlevel=6, eye=(-16m, 12m, -6m), lookat=(0, 0, 9m))
+render(lhcb, "LHCb.png"; maxlevel=6, eye=(12m, 9m, -4m), lookat=(0, 0, 9m))
 
 for (name, maxlevel) in (("BeforeMagnetRegion_VP_lvVP", 4), ("BeforeMagnetRegion_Rich1_lvRich1Master", 7),
                          ("BeforeMagnetRegion_UT_lvUT", 7), ("AfterMagnetRegion_Rich2_lvRich2Master", 7),

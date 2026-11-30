@@ -105,7 +105,7 @@ lhcb = read_gdml(lhcbfile, Float32);
 
 # The world volume has the subdetectors placed directly in it, along the beam (z). The whole
 # detector, seen from upstream, to the depth 6:
-render(lhcb, "LHCb.png"; maxlevel=6, eye=(-16m, 12m, -6m), lookat=(0, 0, 9m))
+render(lhcb, "LHCb.png"; maxlevel=6, eye=(12m, 9m, -4m), lookat=(0, 0, 9m))
 
 # The vertex locator (VP), the RICH detectors, the upstream tracker (UT) and the muon system. The
 # names of the volumes have the prefix `_dd_Geometry_` and the region of the detector.
