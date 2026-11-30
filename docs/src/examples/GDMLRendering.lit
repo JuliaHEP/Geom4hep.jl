@@ -68,7 +68,6 @@ function render(vol, file; maxlevel, clip=:xy, eye=nothing, lookat=nothing)
     cam3d!(scene.scene; eyeposition=Vec3f(eye...), lookat=Vec3f(lookat...), upvector=Vec3f(0, 1, 0), center=false)
     @time draw!(scene, vol; maxlevel, clip)
     save(file, fig; px_per_unit=1)
-    return fig
 end
 
 # ## CMS
@@ -87,13 +86,13 @@ for name in ("Tracker", "MUON", "EBAR")
 end
 
 # ### The CMS detector
-# ![](../assets/cms2018_CMSE.png)
+# ![](cms2018_CMSE.png)
 # ### Tracker
-# ![](../assets/cms2018_Tracker.png)
+# ![](cms2018_Tracker.png)
 # ### Muon system
-# ![](../assets/cms2018_MUON.png)
+# ![](cms2018_MUON.png)
 # ### Barrel of the electromagnetic calorimeter
-# ![](../assets/cms2018_EBAR.png)
+# ![](cms2018_EBAR.png)
 
 # ## LHCb
 # The GDML file of the LHCb detector (Upgrade I, 42 MB) is downloaded once from the repository of
@@ -116,14 +115,14 @@ for (name, maxlevel) in (("BeforeMagnetRegion_VP_lvVP", 4), ("BeforeMagnetRegion
 end
 
 # ### The LHCb detector
-# ![](../assets/LHCb.png)
+# ![](LHCb.png)
 # ### Vertex locator
-# ![](../assets/LHCb_lvVP.png)
+# ![](LHCb_lvVP.png)
 # ### RICH1
-# ![](../assets/LHCb_lvRich1Master.png)
+# ![](LHCb_lvRich1Master.png)
 # ### Upstream tracker
-# ![](../assets/LHCb_lvUT.png)
+# ![](LHCb_lvUT.png)
 # ### RICH2
-# ![](../assets/LHCb_lvRich2Master.png)
+# ![](LHCb_lvRich2Master.png)
 # ### Muon system
-# ![](../assets/LHCb_lvMuonBack.png)
+# ![](LHCb_lvMuonBack.png)

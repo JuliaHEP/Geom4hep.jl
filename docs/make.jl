@@ -16,7 +16,7 @@ function process_literate(names...; noexec=())
 end
 
 example_mds = process_literate("Shapes", "Volumes", "Navigation", "GDML", "GDMLRendering", "RoundCube",
-                               "Benchmarks"; noexec=("GDMLRendering",))
+                               "Benchmarks")
 
 #---Build the documentation-----------------------------------------------------------------------
 makedocs(;
