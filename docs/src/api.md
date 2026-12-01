@@ -28,6 +28,12 @@ Sphere
 Torus
 Polycone
 Polyhedra
+Para
+Tessellated
+TessFacet
+ExtrudedSolid
+GenericTrap
+Tet
 BooleanUnion
 BooleanSubtraction
 BooleanIntersection

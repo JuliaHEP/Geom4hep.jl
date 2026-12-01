@@ -2,6 +2,17 @@
 
 ## Unreleased
 - New features:
+    - `Tessellated` shape (as G4TessellatedSolid): a closed surface of planar triangular facets,
+      convex or not, oriented outwards when it is built, also in the flat model (GPU). `inside`
+      uses the generalized winding number, the distances the crossings of the facets along the
+      ray, and the safeties the exact distance to the facets.
+    - `ExtrudedSolid` (G4ExtrudedSolid, GDML `xtru`), `GenericTrap` (G4GenericTrap, GDML `arb8`)
+      and `Tet` (G4Tet, GDML `tet`), whose constructors build `Tessellated` shapes: exact for the
+      extruded solids, the tetrahedra and the generic trapezoids with planar faces; the twisted
+      faces are approximated by slices, with the exact volume. `Para` (G4Para, GDML `para`) builds a
+      `Trap`. GDML `tessellated` is read as a `Tessellated` shape. Of the GDML files of Geant4, VecGeom and Geant4.jl, all the `xtru`, `arb8`, `para`,
+      `tessellated` and `tet` solids are read (except a degenerate `arb8` with no volume, which is
+      rejected).
     - GDML: the numeric attributes can be expressions, evaluated as in Geant4 with the
       `<constant>`, `<variable>`, `<quantity>` and `<expression>` of `<define>`, the units, `pi`,
       the arithmetic operators and the math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`).

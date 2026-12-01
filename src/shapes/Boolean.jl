@@ -9,7 +9,8 @@ const BaseShape{T<:AbstractFloat} = Union{NoShape{T},
                                           Polyhedra{T},
                                           Torus{T},
                                           CutTube{T},
-                                          Sphere{T}}
+                                          Sphere{T},
+                                          Tessellated{T}}
 
 #---Boolean Shapes----------------------------------------------------------------------------------
 #   The types of the operands are parameters (L, R). Shapes built by the user use a small Union of

@@ -7,7 +7,8 @@ A native Julia geometry modeller for HEP, in the spirit of the Geant4/VecGeom ge
 
 Current functionality:
 
-- Basic shapes: `Box`, `Tube`, `Trd`, `Trap`, `Cone`, `CutTube`, `Sphere` (also GDML `orb`), `Torus`, `Polycone`, `Polyhedra`
+- Basic shapes: `Box`, `Tube`, `Trd`, `Trap`, `Para`, `Cone`, `CutTube`, `Sphere` (also GDML `orb`), `Torus`, `Polycone`, `Polyhedra`
+- Tessellated shapes: `Tessellated` (closed surface of planar facets, convex or not), and `ExtrudedSolid`, `GenericTrap` and `Tet` built as tessellated shapes
 - Boolean shapes: `BooleanUnion`/`BooleanSubtraction`/`BooleanIntersection`, and `MultiUnion` (union of any number of placed shapes)
 - Materials: `Isotope`, `Element`, `Material`
 - Shape functions: `inside`, `distance_to_in`, `distance_to_out`, `safety_to_in`, `safety_to_out`, `normal`, `extent`, `capacity`, `surface`
@@ -41,17 +42,17 @@ The solids of Geant4 and their status in Geom4hep (✅ supported, ❌ not yet su
 | `G4Polyhedra` | ✅ `Polyhedra` | `polyhedra` | z-planes form only; not the (r, z) corners form (`genericPolyhedra`) |
 | `G4UnionSolid`, `G4SubtractionSolid`, `G4IntersectionSolid` | ✅ `BooleanUnion`, `BooleanSubtraction`, `BooleanIntersection` | `union`, `subtraction`, `intersection` | safeties are conservative (0) in the flat model |
 | `G4MultiUnion` | ✅ `MultiUnion` | ❌ `multiUnion` | no acceleration structure over the components |
-| `G4Para` | ❌ | `para` | |
-| `G4GenericTrap` | ❌ | `arb8` | |
+| `G4Para` | ✅ `Para` | `para` | built as a `Trap` |
+| `G4GenericTrap` | ✅ `GenericTrap` | `arb8` | built as a `Tessellated` shape; twisted faces approximated by slices (exact volume) |
+| `G4ExtrudedSolid` | ✅ `ExtrudedSolid` | `xtru` | built as a `Tessellated` shape (exact) |
+| `G4TessellatedSolid` | ✅ `Tessellated` | `tessellated` | closed surface of planar facets, convex or not; no acceleration structure over the facets |
+| `G4Tet` | ✅ `Tet` | `tet` | built as a `Tessellated` shape |
 | `G4GenericPolycone` | ❌ | `genericPolycone` | |
 | `G4EllipticalTube` | ❌ | `eltube` | |
 | `G4EllipticalCone` | ❌ | `elcone` | |
 | `G4Ellipsoid` | ❌ | `ellipsoid` | |
 | `G4Paraboloid` | ❌ | `paraboloid` | |
 | `G4Hype` | ❌ | `hype` | |
-| `G4Tet` | ❌ | `tet` | |
-| `G4ExtrudedSolid` | ❌ | `xtru` | |
-| `G4TessellatedSolid` | ❌ | `tessellated` | |
 | `G4TwistedBox`, `G4TwistedTrd`, `G4TwistedTrap`, `G4TwistedTubs` | ❌ | `twistedbox`, `twistedtrd`, `twistedtrap`, `twistedtubs` | |
 | `G4ScaledSolid` | ❌ | `scaledSolid` | |
 | `G4ReflectedSolid` | ❌ | `reflectedSolid` | |
@@ -84,11 +85,15 @@ problems (they can miss boundaries of non-convex mother volumes) and will be rem
 ## Status
 The package is being revived and re-organized. Done: package hygiene and tests, own point/vector types and
 a `snake_case` API, consistent normals and Float32 support, and the flat geometry model with a navigator
-shared by CPU and GPU. Next: more solids (para, extruded, tessellated, ...), material
-properties, and safety distances for boolean shapes.
+shared by CPU and GPU. Next: more solids (elliptical tube, ellipsoid, generic polycone, ...), and
+safety distances for boolean shapes.
 
 Known limitations:
-- Other GDML solids (`para`, `xtru`, `tessellated`, ...) are not yet supported; they are replaced by `NoShape` with a warning.
+- Other GDML solids (`eltube`, `ellipsoid`, `genericPolycone`, twisted solids, `scaledSolid`, ...) are not yet
+  supported; they are replaced by `NoShape` with a warning.
+- `Tessellated` shapes (also `ExtrudedSolid`, `GenericTrap`, `Tet`) loop over all their facets: fast for tens of facets, slow
+  for the large meshes of CAD models (no acceleration structure yet). The twisted faces of `arb8` are
+  approximated by slices.
 - GDML: `<loop>` and `<matrix>` are not supported, nor the transformation of the first solid of a
   boolean (`<firstposition>`, `<firstrotation>`), which is ignored with a warning.
 - Polyhedra: only the z-planes form (GDML `polyhedra`), not the (r, z) corners form (`genericPolyhedra`).

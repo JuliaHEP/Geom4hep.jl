@@ -53,6 +53,17 @@ function Trap{T}(x1, x2, y1, y2, z) where T<:AbstractFloat
     Trap{T}(z, 0, 0, y1, x1, x1, 0, y2, x2, x2, 0)
 end
 
+"""
+    Para{T}(x, y, z, α, θ, ϕ)
+
+Parallelepiped (as G4Para) with half lengths `x`, `y` and `z`, `α` the angle to the y axis of the
+faces at -x and x, and `θ` and `ϕ` the polar and azimuthal angles of the line joining the centres
+of the faces at -z and z. The constructor returns the equivalent [`Trap`](@ref).
+"""
+struct Para{T<:AbstractFloat} end
+
+Para{T}(x, y, z, α, θ, ϕ) where T<:AbstractFloat = Trap{T}(z, θ, ϕ, y, x, x, α, y, x, x, α)
+
 #---Printing and Plotting---------------------------------------------------------------------------
 function Base.show(io::IO, shape::Trap{T}) where T
     (; z, θ, ϕ, y1, x1, x2, α1, y2, x3, x4, α2) = shape
