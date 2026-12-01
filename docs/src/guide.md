@@ -86,17 +86,17 @@ The Geant4 solids and their status in Geom4hep (✅ supported, ❌ not yet suppo
 | `G4Polyhedra` | ✅ [`Polyhedra`](@ref) | `polyhedra` | z-planes form only |
 | `G4UnionSolid`, `G4SubtractionSolid`, `G4IntersectionSolid` | ✅ [`BooleanUnion`](@ref), [`BooleanSubtraction`](@ref), [`BooleanIntersection`](@ref) | `union`, `subtraction`, `intersection` | safeties are conservative (0) in the flat model |
 | `G4MultiUnion` | ✅ [`MultiUnion`](@ref) | ❌ `multiUnion` | no acceleration structure over the components |
-| `G4Para` | ❌ | `para` | |
-| `G4GenericTrap` | ❌ | `arb8` | |
+| `G4Para` | ✅ [`Para`](@ref) | `para` | built as a `Trap` |
+| `G4GenericTrap` | ✅ [`GenericTrap`](@ref) | `arb8` | built as a [`Tessellated`](@ref) shape; twisted faces approximated by slices (exact volume) |
+| `G4ExtrudedSolid` | ✅ [`ExtrudedSolid`](@ref) | `xtru` | built as a [`Tessellated`](@ref) shape (exact) |
+| `G4TessellatedSolid` | ✅ [`Tessellated`](@ref) | `tessellated` | closed surface of planar facets, convex or not; no acceleration structure over the facets |
+| `G4Tet` | ✅ [`Tet`](@ref) | `tet` | built as a [`Tessellated`](@ref) shape |
 | `G4GenericPolycone` | ❌ | `genericPolycone` | |
 | `G4EllipticalTube` | ❌ | `eltube` | |
 | `G4EllipticalCone` | ❌ | `elcone` | |
 | `G4Ellipsoid` | ❌ | `ellipsoid` | |
 | `G4Paraboloid` | ❌ | `paraboloid` | |
 | `G4Hype` | ❌ | `hype` | |
-| `G4Tet` | ❌ | `tet` | |
-| `G4ExtrudedSolid` | ❌ | `xtru` | |
-| `G4TessellatedSolid` | ❌ | `tessellated` | |
 | `G4TwistedBox`, `G4TwistedTrd`, `G4TwistedTrap`, `G4TwistedTubs` | ❌ | `twistedbox`, ... | |
 | `G4ScaledSolid` | ❌ | `scaledSolid` | |
 | `G4ReflectedSolid` | ❌ | `reflectedSolid` | |
@@ -115,7 +115,16 @@ Sphere{T}(rmin, rmax, ϕ₀, Δϕ, θ₀, Δθ)
 Torus{T}(rmin, rmax, rtor, ϕ₀, Δϕ)
 Polycone{T}(rmin, rmax, z, ϕ₀, Δϕ)                # vectors of radii at the z planes
 Polyhedra{T}(nsides, rmin, rmax, z, ϕ₀, Δϕ)       # radii to the sides (apothems)
+Para{T}(x, y, z, α, θ, ϕ)                         # as G4Para (a Trap)
+Tessellated{T}(vertices, faces)                   # closed surface of triangles or quadrilaterals
+ExtrudedSolid{T}(polygon, sections)               # polygon [(x, y), ...], sections [(z, (x0, y0), scale), ...]
+ExtrudedSolid{T}(polygon, z, off1, scale1, off2, scale2)
+GenericTrap{T}(z, vertices)                       # 8 (x, y) vertices, 4 at -z and 4 at +z
+Tet{T}(a, b, c, d)                                # the 4 vertices
 ```
+
+`Para`, `ExtrudedSolid`, `GenericTrap` and `Tet` have the names of the Geant4 solids, but their
+constructors return a `Trap` or a `Tessellated` shape.
 
 ### Shape functions
 

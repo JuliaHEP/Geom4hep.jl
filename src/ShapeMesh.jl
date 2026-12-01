@@ -110,7 +110,7 @@ end
 # Whether the faces of the mesh of a shape are oriented outwards by construction (then they are not
 # oriented with the normals of the shape, which is fragile for thin features)
 _oriented_mesh(::AbstractShape) = false
-_oriented_mesh(::Union{Polycone,Polyhedra}) = true
+_oriented_mesh(::Union{Polycone,Polyhedra,Tessellated}) = true
 
 # Orient the triangles outwards. A triangle is oriented by the normal of the shape at its centroid
 # when it is on the surface (the centroid of a flat face is on the face, and its normal is the one

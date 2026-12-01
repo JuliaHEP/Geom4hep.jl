@@ -84,11 +84,15 @@ problems (they can miss boundaries of non-convex mother volumes) and will be rem
 ## Status
 The package is being revived and re-organized. Done: package hygiene and tests, own point/vector types and
 a `snake_case` API, consistent normals and Float32 support, and the flat geometry model with a navigator
-shared by CPU and GPU. Next: more solids (para, extruded, tessellated, ...), material
-properties, and safety distances for boolean shapes.
+shared by CPU and GPU. Next: more solids (elliptical tube, ellipsoid, generic polycone, ...), and
+safety distances for boolean shapes.
 
 Known limitations:
-- Other GDML solids (`para`, `xtru`, `tessellated`, ...) are not yet supported; they are replaced by `NoShape` with a warning.
+- Other GDML solids (`eltube`, `ellipsoid`, `genericPolycone`, twisted solids, `scaledSolid`, ...) are not yet
+  supported; they are replaced by `NoShape` with a warning.
+- `Tessellated` shapes (also `ExtrudedSolid`, `GenericTrap`, `Tet`) loop over all their facets: fast for tens of facets, slow
+  for the large meshes of CAD models (no acceleration structure yet). The twisted faces of `arb8` are
+  approximated by slices.
 - GDML: `<loop>` and `<matrix>` are not supported, nor the transformation of the first solid of a
   boolean (`<firstposition>`, `<firstrotation>`), which is ignored with a warning.
 - Polyhedra: only the z-planes form (GDML `polyhedra`), not the (r, z) corners form (`genericPolyhedra`).

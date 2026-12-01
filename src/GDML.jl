@@ -357,6 +357,50 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                                                    num("deltaphi") * aunit,
                                                    Vector3{T}(num("lowX"), num("lowY"), num("lowZ")),
                                                    Vector3{T}(num("highX"), num("highY"), num("highZ")))
+            elseif elemname == "para"                # G4Para: a Trap
+                lunit = _lunit(attrs)
+                aunit = _aunit(attrs)
+                solids[attrs["name"]] = Para{T}(num("x") * lunit / 2, num("y") * lunit / 2, num("z") * lunit / 2,
+                                                num("alpha") * aunit, num("theta") * aunit, num("phi") * aunit)
+            elseif elemname == "xtru"
+                lunit = _lunit(attrs)
+                polygon = Tuple{Float64,Float64}[]
+                sections = Tuple{Int,Float64,Tuple{Float64,Float64},Float64}[]
+                for cc in child_nodes(e)
+                    is_elementnode(cc) || continue
+                    aa = attributes_dict(XMLElement(cc))
+                    v(k) = _num(dicts, Float64, aa, k)
+                    if name(cc) == "twoDimVertex"
+                        push!(polygon, (v("x") * lunit, v("y") * lunit))
+                    elseif name(cc) == "section"
+                        push!(sections, (round(Int, v("zOrder")), v("zPosition") * lunit,
+                                         (v("xOffset") * lunit, v("yOffset") * lunit), _num(dicts, Float64, aa, "scalingFactor", 1)))
+                    end
+                end
+                sort!(sections, by = s -> s[1])          # by zOrder
+                solids[attrs["name"]] = ExtrudedSolid{T}(polygon, [s[2:4] for s in sections])
+            elseif elemname == "arb8"
+                lunit = _lunit(attrs)
+                vertices = [(num("v$(i)x") * lunit, num("v$(i)y") * lunit) for i in 1:8]
+                solids[attrs["name"]] = GenericTrap{T}(num("dz") * lunit, vertices)
+            elseif elemname == "tessellated"         # facets with vertices referencing <position>s
+                vertices, facets = Point3{Float64}[], Vector{Int}[]
+                for cc in child_nodes(e)
+                    is_elementnode(cc) || continue
+                    fname = name(cc)
+                    fname in ("triangular", "quadrangular") || continue
+                    aa = attributes_dict(XMLElement(cc))
+                    lu = _lunit(aa)                   # as G4GDMLReadSolids: on the facets
+                    vs = [Point3{Float64}(_ref(dicts.positions, aa["vertex$k"], "position")) * lu for k in 1:(fname == "triangular" ? 3 : 4)]
+                    get(aa, "type", "ABSOLUTE") == "RELATIVE" && (vs = [k == 1 ? v : vs[1] + v for (k, v) in enumerate(vs)])
+                    append!(vertices, vs)
+                    push!(facets, collect(length(vertices)-length(vs)+1:length(vertices)))
+                end
+                solids[attrs["name"]] = Tessellated{T}(vertices, facets)
+            elseif elemname == "tet"
+                lu = _lunit(attrs)
+                vs = [Point3{Float64}(_ref(dicts.positions, attrs["vertex$k"], "position")) * lu for k in 1:4]
+                solids[attrs["name"]] = Tet{T}(vs...)
             elseif elemname in ("union", "subtraction", "intersection") 
                 first = nothing
                 second = nothing

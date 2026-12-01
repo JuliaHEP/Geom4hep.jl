@@ -13,6 +13,7 @@ using Geom4hep, LinearAlgebra
     include("testTrap.jl")
     include("testCutTube.jl")
     include("testSphere.jl")
+    include("testTessellated.jl")
     include("testBoolean.jl")
     include("testMultiUnion.jl")
     include("testVolume.jl")
