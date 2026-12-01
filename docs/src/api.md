@@ -25,6 +25,8 @@ Tube
 Cone
 CutTube
 Sphere
+EllipticalTube
+Ellipsoid
 Torus
 Polycone
 Polyhedra

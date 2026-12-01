@@ -10,6 +10,8 @@ const BaseShape{T<:AbstractFloat} = Union{NoShape{T},
                                           Torus{T},
                                           CutTube{T},
                                           Sphere{T},
+                                          EllipticalTube{T},
+                                          Ellipsoid{T},
                                           Tessellated{T}}
 
 #---Boolean Shapes----------------------------------------------------------------------------------
