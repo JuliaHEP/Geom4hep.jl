@@ -38,8 +38,8 @@ The solids of Geant4 and their status in Geom4hep (✅ supported, ❌ not yet su
 | `G4Sphere` | ✅ `Sphere` | `sphere` | with ϕ and θ segments |
 | `G4Orb` | ✅ `Sphere` | `orb` | as a full `Sphere` (no dedicated, faster type) |
 | `G4Torus` | ✅ `Torus` | `torus` | |
-| `G4Polycone` | ✅ `Polycone` | `polycone` | z-planes form only; not the (r, z) corners form (`genericPolycone`) |
-| `G4Polyhedra` | ✅ `Polyhedra` | `polyhedra` | z-planes form only; not the (r, z) corners form (`genericPolyhedra`) |
+| `G4Polycone` | ✅ `Polycone`, `GenericPolycone` | `polycone`, `genericPolycone` | the (r, z) corners form is converted to z planes: a single interval of r at each z |
+| `G4Polyhedra` | ✅ `Polyhedra`, `GenericPolyhedra` | `polyhedra`, `genericPolyhedra` | the same for the (r, z) corners form |
 | `G4UnionSolid`, `G4SubtractionSolid`, `G4IntersectionSolid` | ✅ `BooleanUnion`, `BooleanSubtraction`, `BooleanIntersection` | `union`, `subtraction`, `intersection` | safeties are conservative (0) in the flat model |
 | `G4MultiUnion` | ✅ `MultiUnion` | ❌ `multiUnion` | no acceleration structure over the components |
 | `G4Para` | ✅ `Para` | `para` | built as a `Trap` |
@@ -47,7 +47,7 @@ The solids of Geant4 and their status in Geom4hep (✅ supported, ❌ not yet su
 | `G4ExtrudedSolid` | ✅ `ExtrudedSolid` | `xtru` | built as a `Tessellated` shape (exact) |
 | `G4TessellatedSolid` | ✅ `Tessellated` | `tessellated` | closed surface of planar facets, convex or not; no acceleration structure over the facets |
 | `G4Tet` | ✅ `Tet` | `tet` | built as a `Tessellated` shape |
-| `G4GenericPolycone` | ❌ | `genericPolycone` | |
+| `G4GenericPolycone` | ✅ `GenericPolycone` | `genericPolycone` | built as a `Polycone` |
 | `G4EllipticalTube` | ✅ `EllipticalTube` | `eltube` | |
 | `G4EllipticalCone` | ❌ | `elcone` | |
 | `G4Ellipsoid` | ✅ `Ellipsoid` | `ellipsoid` | with z cuts |
@@ -85,18 +85,19 @@ problems (they can miss boundaries of non-convex mother volumes) and will be rem
 ## Status
 The package is being revived and re-organized. Done: package hygiene and tests, own point/vector types and
 a `snake_case` API, consistent normals and Float32 support, and the flat geometry model with a navigator
-shared by CPU and GPU. Next: more solids (generic polycone and polyhedra, elliptical cone, ...), and
+shared by CPU and GPU. Next: more solids (elliptical cone, paraboloid, hyperboloid, ...), and
 safety distances for boolean shapes.
 
 Known limitations:
-- Other GDML solids (`genericPolycone`, `genericPolyhedra`, `elcone`, `hype`, `paraboloid`, twisted solids, `scaledSolid`, ...) are not yet
+- Other GDML solids (`elcone`, `hype`, `paraboloid`, twisted solids, `scaledSolid`, ...) are not yet
   supported; they are replaced by `NoShape` with a warning.
 - `Tessellated` shapes (also `ExtrudedSolid`, `GenericTrap`, `Tet`) loop over all their facets: fast for tens of facets, slow
   for the large meshes of CAD models (no acceleration structure yet). The twisted faces of `arb8` are
   approximated by slices.
 - GDML: `<loop>` and `<matrix>` are not supported, nor the transformation of the first solid of a
   boolean (`<firstposition>`, `<firstrotation>`), which is ignored with a warning.
-- Polyhedra: only the z-planes form (GDML `polyhedra`), not the (r, z) corners form (`genericPolyhedra`).
+- `GenericPolycone`, `GenericPolyhedra`: the profiles with separate pieces at the same z (e.g. a U open along z)
+  are not supported.
 - In Float32, the tolerance (1 µm) is coarse: a ray running parallel to a surface, within the tolerance,
   can be taken as inside or outside the shape (in the X-ray images of the CMS geometry, a few pixels in
   10⁵ differ from Float64).

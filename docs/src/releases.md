@@ -2,6 +2,10 @@
 
 ## Unreleased
 - New features:
+    - `GenericPolycone` (G4GenericPolycone, GDML `genericPolycone`) and `GenericPolyhedra` (G4Polyhedra
+      with (r, z) corners, GDML `genericPolyhedra`): polycones and polyhedra given by the corners of
+      their (r, z) profile, converted to z planes (with steps): `Polycone` and `Polyhedra` shapes. The
+      profiles must have a single interval of r at each z.
     - `EllipticalTube` (G4EllipticalTube, GDML `eltube`) and `Ellipsoid` (G4Ellipsoid, GDML
       `ellipsoid`, with z cuts), with the algorithms of Geant4 11 (scaling to a cylinder or a
       sphere), also in the flat model (GPU). The human phantom of the Geant4 examples is read

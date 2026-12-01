@@ -82,8 +82,8 @@ The Geant4 solids and their status in Geom4hep (✅ supported, ❌ not yet suppo
 | `G4Sphere` | ✅ [`Sphere`](@ref) | `sphere` | with ϕ and θ segments |
 | `G4Orb` | ✅ [`Sphere`](@ref) | `orb` | as a full `Sphere` |
 | `G4Torus` | ✅ [`Torus`](@ref) | `torus` | |
-| `G4Polycone` | ✅ [`Polycone`](@ref) | `polycone` | z-planes form only |
-| `G4Polyhedra` | ✅ [`Polyhedra`](@ref) | `polyhedra` | z-planes form only |
+| `G4Polycone` | ✅ [`Polycone`](@ref), [`GenericPolycone`](@ref) | `polycone`, `genericPolycone` | the (r, z) corners form is converted to z planes: a single interval of r at each z |
+| `G4Polyhedra` | ✅ [`Polyhedra`](@ref), [`GenericPolyhedra`](@ref) | `polyhedra`, `genericPolyhedra` | the same for the (r, z) corners form |
 | `G4UnionSolid`, `G4SubtractionSolid`, `G4IntersectionSolid` | ✅ [`BooleanUnion`](@ref), [`BooleanSubtraction`](@ref), [`BooleanIntersection`](@ref) | `union`, `subtraction`, `intersection` | safeties are conservative (0) in the flat model |
 | `G4MultiUnion` | ✅ [`MultiUnion`](@ref) | ❌ `multiUnion` | no acceleration structure over the components |
 | `G4Para` | ✅ [`Para`](@ref) | `para` | built as a `Trap` |
@@ -91,7 +91,7 @@ The Geant4 solids and their status in Geom4hep (✅ supported, ❌ not yet suppo
 | `G4ExtrudedSolid` | ✅ [`ExtrudedSolid`](@ref) | `xtru` | built as a [`Tessellated`](@ref) shape (exact) |
 | `G4TessellatedSolid` | ✅ [`Tessellated`](@ref) | `tessellated` | closed surface of planar facets, convex or not; no acceleration structure over the facets |
 | `G4Tet` | ✅ [`Tet`](@ref) | `tet` | built as a [`Tessellated`](@ref) shape |
-| `G4GenericPolycone` | ❌ | `genericPolycone` | |
+| `G4GenericPolycone` | ✅ [`GenericPolycone`](@ref) | `genericPolycone` | built as a `Polycone` |
 | `G4EllipticalTube` | ✅ [`EllipticalTube`](@ref) | `eltube` | |
 | `G4EllipticalCone` | ❌ | `elcone` | |
 | `G4Ellipsoid` | ✅ [`Ellipsoid`](@ref) | `ellipsoid` | with z cuts |
@@ -117,6 +117,8 @@ Ellipsoid{T}(ax, by, cz, zbottom, ztop)           # semi-axes and z cuts (0 and 
 Torus{T}(rmin, rmax, rtor, ϕ₀, Δϕ)
 Polycone{T}(rmin, rmax, z, ϕ₀, Δϕ)                # vectors of radii at the z planes
 Polyhedra{T}(nsides, rmin, rmax, z, ϕ₀, Δϕ)       # radii to the sides (apothems)
+GenericPolycone{T}(ϕ₀, Δϕ, r, z)                  # (r, z) corners of the profile (a Polycone)
+GenericPolyhedra{T}(ϕ₀, Δϕ, nsides, r, z)         # (r, z) corners, r to the corners (a Polyhedra)
 Para{T}(x, y, z, α, θ, ϕ)                         # as G4Para (a Trap)
 Tessellated{T}(vertices, faces)                   # closed surface of triangles or quadrilaterals
 ExtrudedSolid{T}(polygon, sections)               # polygon [(x, y), ...], sections [(z, (x0, y0), scale), ...]

@@ -30,6 +30,8 @@ Ellipsoid
 Torus
 Polycone
 Polyhedra
+GenericPolycone
+GenericPolyhedra
 Para
 Tessellated
 TessFacet
