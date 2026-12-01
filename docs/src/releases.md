@@ -2,6 +2,10 @@
 
 ## Unreleased
 - New features:
+    - `EllipticalTube` (G4EllipticalTube, GDML `eltube`) and `Ellipsoid` (G4Ellipsoid, GDML
+      `ellipsoid`, with z cuts), with the algorithms of Geant4 11 (scaling to a cylinder or a
+      sphere), also in the flat model (GPU). The human phantom of the Geant4 examples is read
+      without unsupported shapes.
     - `Tessellated` shape (as G4TessellatedSolid): a closed surface of planar triangular facets,
       convex or not, oriented outwards when it is built, also in the flat model (GPU). `inside`
       uses the generalized winding number, the distances the crossings of the facets along the

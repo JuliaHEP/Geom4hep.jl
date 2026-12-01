@@ -357,6 +357,13 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                                                    num("deltaphi") * aunit,
                                                    Vector3{T}(num("lowX"), num("lowY"), num("lowZ")),
                                                    Vector3{T}(num("highX"), num("highY"), num("highZ")))
+            elseif elemname == "eltube"
+                lunit = _lunit(attrs)
+                solids[attrs["name"]] = EllipticalTube{T}(num("dx") * lunit, num("dy") * lunit, num("dz") * lunit)
+            elseif elemname == "ellipsoid"           # zcut1 = zcut2 = 0: not cut (as G4Ellipsoid)
+                lunit = _lunit(attrs)
+                solids[attrs["name"]] = Ellipsoid{T}(num("ax") * lunit, num("by") * lunit, num("cz") * lunit,
+                                                     num("zcut1") * lunit, num("zcut2") * lunit)
             elseif elemname == "para"                # G4Para: a Trap
                 lunit = _lunit(attrs)
                 aunit = _aunit(attrs)
