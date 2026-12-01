@@ -12,6 +12,7 @@ using Geom4hep, LinearAlgebra
     include("testTorus.jl")
     include("testTrap.jl")
     include("testCutTube.jl")
+    include("testSectors.jl")
     include("testSphere.jl")
     include("testTessellated.jl")
     include("testEllipsoid.jl")

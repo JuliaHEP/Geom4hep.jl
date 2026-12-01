@@ -153,12 +153,8 @@ function safety_to_in(cone::Cone{T}, point::Point3{T}) where T<:AbstractFloat
     end
     
     if Δϕ < T(2π)
-        safephi = Δϕ > π ? r : T(Inf)
-        dist =  x * ϕWedge.along1[2] - y * ϕWedge.along1[1]
-        dist > tolerance(T)/2 && (safephi = dist)
-        dist =  x * ϕWedge.along2[2] - y * ϕWedge.along2[1]
-        dist > -tolerance(T)/2 && dist > safephi && (safephi = dist)
-        safephi < T(Inf) && safephi > safety && (safety = safephi)
+        safephi = wedge_distance(ϕWedge, x, y)
+        safephi > safety && (safety = safephi)
     end
 
     return safety
@@ -243,100 +239,56 @@ function normal(cone::Cone{T}, point::Point3{T}) where T<:AbstractFloat
     return normalize(n)
 end
 
+# Distance along the ray to the outer (or the inner) conical surface, where the ray enters the solid
+# (`dist_to_in`) or leaves it. The surface r = rs(z) gives the quadratic equation
+# f(t) = r(t)² - rs(z(t))² = a t² + 2b t + c = 0, solved for both roots (a < 0 for the rays steeper
+# than the surface). A root is valid within the tolerance behind the point, if the ray crosses the
+# surface in the wanted direction (sign of f'(t) = 2(a t + b)), within the z range (which excludes the
+# other nappe of the cone) and within the ϕ range.
 function distance_to_conical_surface(cone::Cone{T}, point::Point3{T}, dir::Vector3{T}; dist_to_in::Bool=false, inner_surface::Bool=false)::T where T<:AbstractFloat
     x, y, z = point
     dx, dy, dz = dir
-    (; rmin1, rmax1, rmin2, rmax2, Δϕ, ϕWedge, secRMax, secRMin, 
-    innerConeApex, tanInnerApexAngle, outerConeApex, tanOuterApexAngle) = cone
-
-    distance = T(Inf)
-    onConicalSurface = is_on_conical_surface(cone, point, inner_surface=inner_surface)
-    if onConicalSurface
-        norm = _conical_normal(cone, point, inner_surface)
-        vdot = dir ⋅ norm
-        abs(vdot) <= 8eps(T) * sqrt(norm ⋅ norm) && return distance   # moving parallel to the surface
-        if dist_to_in
-            isOnSurfaceAndMovingInside = vdot < 0
-            if Δϕ < T(2π)
-                isOnSurfaceAndMovingInside && is_inside(ϕWedge, x, y) && return zero(T)
-            else
-                isOnSurfaceAndMovingInside && return zero(T)
-            end
-        else
-            isOnSurfaceAndMovingOutside = vdot > 0
-            if Δϕ < T(2π)
-                isOnSurfaceAndMovingOutside && is_inside(ϕWedge, x, y) && return zero(T)
-            else
-                isOnSurfaceAndMovingOutside && return zero(T)
-            end
-        end
-    end
-
-    ok = false
-
-    pDotV2D = x * dx + y * dy
-    if inner_surface
-        if rmin1 == rmin2
-            a = dx*dx + dy*dy
-            b = pDotV2D
-            c = x*x + y*y - rmin2*rmin2
-        else
-            t = tanInnerApexAngle
-            newPz = rmin2 > rmin1 ? (z + cone.z + innerConeApex) * t : (z - cone.z - innerConeApex) * t
-            a = dx*dx + dy*dy - dz*dz*t*t
-            b = pDotV2D - (newPz * dz*t);
-            c = x*x + y*y - newPz*newPz
-        end
-        b2 = b * b
-        ac = a * c
-        b2 < ac && return T(NaN)
-        d2 = b2 - ac
-        Δ = √(d2)
-        if dist_to_in
-            d2 >= 0 && b >= 0 && (distance = c/(-b - Δ))
-            d2 >= 0 && b < 0  && (distance = (-b + Δ)/a)
-        else
-            d2 >= 0 && b >= 0 && (distance = (-b - Δ)/a)
-            d2 >= 0 && b < 0  && (distance = c/(-b + Δ))
-        end
-        distance < 0 && return T(NaN)
-        newZ = z + dz * distance
-        ok = abs(newZ) < cone.z
+    r1, r2 = inner_surface ? (cone.rmin1, cone.rmin2) : (cone.rmax1, cone.rmax2)
+    s = (r2 - r1) / (2 * cone.z)                 # slope dr/dz of the surface
+    rz = (r1 + r2) / 2 + s * z                   # radius of the surface at the z of the point
+    a = dx * dx + dy * dy - s * s * dz * dz
+    b = x * dx + y * dy - s * dz * rz
+    c = x * x + y * y - rz * rz
+    # entering through the outer surface, or leaving through the inner one, is crossing it towards
+    # the axis: f decreasing
+    inwards = dist_to_in != inner_surface
+    tol = tolerance(T) / 2
+    D = b * b - a * c
+    # no intersection, or a touch within the calculation error of the discriminant
+    D <= 16eps(T) * (b * b + abs(a * c)) && a != 0 && return T(Inf)
+    if a == 0
+        b == 0 && return T(Inf)
+        t1 = t2 = -c / (2b)
     else
-        if rmax1 == rmax2
-            a = dx*dx + dy*dy
-            b = pDotV2D
-            c = x*x + y*y - rmax2*rmax2
-        else
-            t = tanOuterApexAngle
-            newPz = rmax2 > rmax1 ? (z + cone.z + outerConeApex) * t : (z - cone.z - outerConeApex) * t
-            a = dx*dx + dy*dy - dz*dz*t*t
-            b = pDotV2D - (newPz * dz*t);
-            c = x*x + y*y - newPz*newPz
-        end
-        b2 = b * b
-        ac = a * c
-        b2 < ac && return T(NaN)
-        d2 = b2 - ac
-        Δ = √(abs(d2))
-        if dist_to_in
-            d2 >= 0 && b >= 0 && (distance = (-b - Δ)/a)
-            d2 >= 0 && b < 0  && (distance = c/(-b + Δ))
-        else
-            d2 >= 0 && b >= 0 && (distance = c/(-b - Δ))
-            d2 >= 0 && b < 0  && (distance = (-b + Δ)/a)
-        end
-        distance < 0 && return T(NaN)
-        newZ = z + dz * distance
-        ok = abs(newZ) < cone.z + tolerance(T)/2
+        q = -(b + copysign(sqrt(D), b))
+        t1 = q / a
+        t2 = q == 0 ? t1 : c / q
     end
-    distance < 0 && (distance = T(Inf))
-    if Δϕ < T(2π)
-        hitx = x + distance * dx
-        hity = y + distance * dy
-        ok &= is_inside(ϕWedge, hitx, hity)
+    for t in (min(t1, t2), max(t1, t2))
+        t < -tol && continue
+        g = a * t + b
+        (inwards ? g < 0 : g > 0) || continue
+        # a Newton step with f evaluated at the hit point: b² - a c cancels for the rays close to
+        # tangent to the surface, which is not precise enough in single precision. Only small
+        # corrections are applied (not the large jumps at the tangent points, where f' is 0), and
+        # not for the points on the surface, whose distance stays 0.
+        if t > tol
+            hx, hy, hr = x + t * dx, y + t * dy, rz + s * dz * t
+            corr = (hx * hx + hy * hy - hr * hr) / (2g)
+            abs(corr) < 10tolerance(T) && (t -= corr)
+        end
+        abs(z + t * dz) <= cone.z + tol || continue
+        if cone.Δϕ < T(2π)
+            is_inside(cone.ϕWedge, x + t * dx, y + t * dy, tol=tol, include_surface=true) || continue
+        end
+        return t < tol ? zero(T) : t              # the points on the surface: 0
     end
-    ok ? distance : T(Inf)
+    return T(Inf)
 end
 
 function distance_to_out(cone::Cone{T}, point::Point3{T}, dir::Vector3{T})::T where T<:AbstractFloat
@@ -414,6 +366,15 @@ function distance_to_out(cone::Cone{T}, point::Point3{T}, dir::Vector3{T})::T wh
     return distance    
 end
 
+# r of the point between the inner and outer radii at its z, within the tolerance
+function _in_r_range(cone::Cone{T}, hit::Point3{T}) where T<:AbstractFloat
+    (; rmin1, rmax1, rmin2, rmax2, outerSlope, outerOffset, innerSlope, innerOffset) = cone
+    r = sqrt(hit[1] * hit[1] + hit[2] * hit[2])
+    rmax = rmax1 == rmax2 ? rmax1 : outerOffset + outerSlope * hit[3]
+    rmin = rmin1 == rmin2 ? rmin1 : innerOffset + innerSlope * hit[3]
+    rmin - tolerance(T)/2 <= r <= rmax + tolerance(T)/2
+end
+
 function is_inside_r(cone::Cone{T}, hit::Point3{T}) where T<:AbstractFloat
     (; rmin1, rmax1, rmin2, rmax2, Δϕ, ϕWedge, 
     outerSlope, outerOffset, innerSlope, innerOffset) = cone
@@ -438,12 +399,16 @@ function distance_to_in(cone::Cone{T}, point::Point3{T}, dir::Vector3{T})::T whe
     done |= (distz > tolerance(T)/2 && z * dz >= 0) || 
             (abs(distz) < tolerance(T)/2 && z * dz > 0)
     
-    # outside of outer tube and going away?
+    # outside of the outer surface and going away? For a cone, moving away from the axis is not
+    # enough: the ray can reach the wider part of the cone. With f(t) = r(t)² - rmax(z(t))² =
+    # a t² + 2b t + c, the ray never crosses the surface if f > 0, b >= 0 and a >= 0.
     rsq  = x * x + y * y
     rmax = rmax1 == rmax2 ? rmax1 : outerOffset + outerSlope * z
     crmax = rsq - rmax * rmax
     rdotn = dx * x + dy * y
-    done |= crmax > tolerance(T) * rmax && rdotn >= 0
+    aout = dx * dx + dy * dy - outerSlope^2 * dz * dz
+    bout = rdotn - outerSlope * dz * rmax
+    done |= crmax > tolerance(T) * rmax && bout >= 0 && aout >= 0
     done && return distance
     
     # Next, check all dimensions of the tube, whether points are inside --> return -1
@@ -496,13 +461,10 @@ function distance_to_in(cone::Cone{T}, point::Point3{T}, dir::Vector3{T})::T whe
     if Δϕ < T(2π)
         p = Point2{T}(x,y)
         d = Vector2{T}(dx,dy)
-        distPhi = phi_plane_intersection(p, d, ϕWedge.along1, ϕWedge.normal1, to_in=true)
-        hit = point + distPhi * dir
-        !isnan(distPhi) && abs(z + distPhi * dz) <= cone.z && is_inside_r(cone, hit) && is_inside(ϕWedge, hit[1],hit[2], tol=tolerance(T), include_surface=true) && distPhi < distance && (distance = distPhi)  
-        if Δϕ != π
-            distPhi = phi_plane_intersection(p, d, ϕWedge.along2, ϕWedge.normal2, to_in=true)
-            hit = point + distPhi * dir
-            !isnan(distPhi) && abs(z + distPhi * dz) <= cone.z && is_inside_r(cone, hit) && is_inside(ϕWedge, hit[1],hit[2], tol=tolerance(T), include_surface=true) && distPhi < distance && (distance = distPhi)
+        # entry through the ϕ faces (half-planes, within the r and z ranges)
+        for (along, normal) in ((ϕWedge.along1, ϕWedge.normal1), (ϕWedge.along2, ϕWedge.normal2))
+            distPhi = wedge_face_entry(along, normal, p, d)
+            distPhi < distance && abs(z + distPhi * dz) <= cone.z + tolerance(T)/2 && _in_r_range(cone, point + distPhi * dir) && (distance = distPhi)
         end
     end
     return distance

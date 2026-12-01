@@ -191,13 +191,8 @@ function safety_to_in(tub::Tube{T}, point::Point3{T}) where T<:AbstractFloat
     end
     
     if tub.Δϕ < T(2π)
-        w = tub.ϕWedge
-        safephi = tub.Δϕ > π ? r : T(Inf)
-        dist =  x * w.along1[2] - y * w.along1[1]
-        dist > tolerance(T)/2 && (safephi = dist)
-        dist =  x * w.along2[2] - y * w.along2[1]
-        dist > -tolerance(T)/2 && dist > safephi && (safephi = dist)
-        safephi < T(Inf) && safephi > safety && (safety = safephi)
+        safephi = wedge_distance(tub.ϕWedge, x, y)
+        safephi > safety && (safety = safephi)
     end
 
     return safety
@@ -216,12 +211,7 @@ function safety_to_out(tub::Tube{T}, point::Point3{T}) where T<:AbstractFloat
     end
     
     if tub.Δϕ < T(2π)
-        w = tub.ϕWedge
-        safephi = tub.Δϕ > π ? r : T(Inf)
-        dist =  - x * w.along1[2] + y * w.along1[1]
-        dist > tolerance(T)/2 && (safephi = dist)
-        dist =  - x * w.along2[2] + y * w.along2[1]
-        dist > -tolerance(T)/2 && dist < safephi && (safephi = dist)
+        safephi = -wedge_distance(tub.ϕWedge, x, y)
         safephi < safety && (safety = safephi)
     end
     return safety
@@ -406,21 +396,18 @@ function distance_to_in(tub::Tube{T}, point::Point3{T}, dir::Vector3{T})::T wher
     p = Point2{T}(x,y)
     d = Vector2{T}(dx,dy)
     dist_rmax = circle_intersection(p, d, tub.rmax2)
-    dist_rmax >= tolerance(T)/2 && abs(z + dist_rmax * dz) <= tub.z && is_inside(w, p + dist_rmax * d) && dist_rmax < distance && (distance = dist_rmax)
+    inϕ(h) = tub.Δϕ >= T(2π) || is_inside(w, h[1], h[2], tol=tolerance(T)/2, include_surface=true)
+    dist_rmax >= tolerance(T)/2 && abs(z + dist_rmax * dz) <= tub.z && inϕ(p + dist_rmax * d) && dist_rmax < distance && (distance = dist_rmax)
     if tub.rmin > 0
         dist_rmin = circle_intersection(p, d, tub.rmin2, largest=true )
-        dist_rmin >= tolerance(T)/2 && abs(z + dist_rmin * dz) <= tub.z && is_inside(w, p + dist_rmin * d) && dist_rmin < distance && (distance = dist_rmin)
+        dist_rmin >= tolerance(T)/2 && abs(z + dist_rmin * dz) <= tub.z && inϕ(p + dist_rmin * d) && dist_rmin < distance && (distance = dist_rmin)
     end
 
-    # Calculate intersection between trajectory and the two phi planes
+    # Entry through the ϕ faces (half-planes, within the r and z ranges)
     if tub.Δϕ < T(2π)
-        dist_phi = phi_plane_intersection(p, d, w.along1, w.normal1, to_in=true)
-        hit = p + dist_phi * d
-        !isnan(dist_phi) && abs(z + dist_phi * dz) <= tub.z && is_inside_r(tub, hit) && is_inside(w, hit) && dist_phi < distance && (distance = dist_phi)
-        if tub.Δϕ != π
-            dist_phi = phi_plane_intersection(p, d, w.along2, w.normal2, to_in=true)
-            hit = p + dist_phi * d
-            !isnan(dist_phi) && abs(z + dist_phi * dz) <= tub.z && is_inside_r(tub, hit) && is_inside(w, hit) && dist_phi < distance && (distance = dist_phi)
+        for (along, normal) in ((w.along1, w.normal1), (w.along2, w.normal2))
+            dist_phi = wedge_face_entry(along, normal, p, d)
+            dist_phi < distance && abs(z + dist_phi * dz) <= tub.z + tolerance(T)/2 && is_inside_r(tub, p + dist_phi * d) && (distance = dist_phi)
         end
     end
     return distance
