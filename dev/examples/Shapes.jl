@@ -13,14 +13,29 @@ sphere = Sphere{T}(8cm, 10cm, 0, 270deg, 30deg, 120deg)
 torus  = Torus{T}(2cm, 4cm, 12cm, 0, 270deg)
 pcone  = Polycone{T}([0, 5cm, 5cm, 0], [8cm, 10cm, 10cm, 6cm], [-20cm, -10cm, 10cm, 20cm], 0, 2π)
 phedra = Polyhedra{T}(6, [3cm, 3cm, 3cm], [6cm, 10cm, 6cm], [-20cm, 0, 20cm], 0, 2π)
-ctube  = CutTube{T}(5cm, 10cm, 20cm, 0, 2π, Vector3{T}(0, -0.5, -1), Vector3{T}(0.5, 0, 1));
+ctube  = CutTube{T}(5cm, 10cm, 20cm, 0, 2π, Vector3{T}(0, -0.5, -1), Vector3{T}(0.5, 0, 1))
+para   = Para{T}(10cm, 12cm, 20cm, 20deg, 15deg, 30deg)
+eltube = EllipticalTube{T}(10cm, 6cm, 20cm)
+ellips = Ellipsoid{T}(8cm, 12cm, 20cm, -10cm, 15cm);     # cut at z = -10 cm and z = 15 cm
 
 torus
 
-shapes = [box, tube, cone, trd, trap, sphere, torus, pcone, phedra, ctube]
-fig = Figure(size=(1000, 450))
+L = [(0, 0), (12cm, 0), (12cm, 4cm), (4cm, 4cm), (4cm, 12cm), (0, 12cm)]
+xtru = ExtrudedSolid{T}(L, [(-20cm, (0, 0), 1), (0, (2cm, 2cm), 0.6), (20cm, (0, 0), 1)])
+
+gtrap = GenericTrap{T}(20cm, [(-10cm, -10cm), (-10cm, 10cm), (10cm, 10cm), (10cm, -10cm),
+                              (-8cm, 4cm), (4cm, 10cm), (10cm, -6cm), (-4cm, -10cm)])
+
+tet = Tet{T}((0, 0, 0), (-20cm, 0, 0), (0, 20cm, 0), (0, 0, -20cm))
+pyramid = Tessellated{T}([(-10cm, -10cm, -10cm), (10cm, -10cm, -10cm), (10cm, 10cm, -10cm), (-10cm, 10cm, -10cm), (0, 0, 15cm)],
+                         [(1, 2, 3, 4), (1, 2, 5), (2, 3, 5), (3, 4, 5), (4, 1, 5)])
+capacity(tet) ≈ (20cm)^3 / 6, capacity(pyramid) ≈ 400cm2 * 25cm / 3
+
+shapes = [box, tube, cone, trd, trap, sphere, torus, pcone, phedra, ctube, para, eltube, ellips,
+          xtru, gtrap, tet, pyramid]
+fig = Figure(size=(1200, 650))
 for (i, s) in enumerate(shapes)
-    scene = LScene(fig[(i-1) ÷ 5 + 1, (i-1) % 5 + 1], show_axis=false)
+    scene = LScene(fig[(i-1) ÷ 6 + 1, (i-1) % 6 + 1], show_axis=false)
     draw!(scene, s)
 end
 fig
@@ -42,6 +57,8 @@ extent(torus)
 capacity(box) ≈ 8 * 10cm * 15cm * 20cm, surface(box)
 
 draw_distance_to_out(phedra, 50_000)
+
+draw_distance_to_in(gtrap, 50_000)
 
 hole  = Tube{T}(0, 4cm, 30cm, 0, 2π)
 frame = BooleanSubtraction(box, hole)
