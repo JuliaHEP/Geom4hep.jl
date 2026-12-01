@@ -89,6 +89,8 @@ properties, and safety distances for boolean shapes.
 
 Known limitations:
 - Other GDML solids (`para`, `xtru`, `tessellated`, ...) are not yet supported; they are replaced by `NoShape` with a warning.
+- GDML: `<loop>` and `<matrix>` are not supported, nor the transformation of the first solid of a
+  boolean (`<firstposition>`, `<firstrotation>`), which is ignored with a warning.
 - Polyhedra: only the z-planes form (GDML `polyhedra`), not the (r, z) corners form (`genericPolyhedra`).
 - In Float32, the tolerance (1 µm) is coarse: a ray running parallel to a surface, within the tolerance,
   can be taken as inside or outside the shape (in the X-ray images of the CMS geometry, a few pixels in

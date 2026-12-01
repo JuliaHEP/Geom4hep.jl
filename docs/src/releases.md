@@ -1,5 +1,21 @@
 # Release Notes
 
+## Unreleased
+- New features:
+    - GDML: the numeric attributes can be expressions, evaluated as in Geant4 with the
+      `<constant>`, `<variable>`, `<quantity>` and `<expression>` of `<define>`, the units, `pi`,
+      the arithmetic operators and the math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`).
+- Fixes:
+    - GDML: a boolean solid with an operand that is not supported (e.g. a union with an `eltube`)
+      made `read_gdml` fail; it is now reduced to its valid operand, with a warning.
+      `BooleanUnion` and `BooleanSubtraction` with a `NoShape` operand return the other operand.
+    - GDML: the attributes that are missing are 0, as in Geant4 (e.g. a `<position>` with only
+      `x`, or a `<tube>` without `rmin` or `startphi`), and the default `deltaphi` of a `<torus>` is
+      2π in any angle unit.
+    - GDML: files with the root element of the Geant4 extensions (`<gdml_simple_extension>`) are
+      read, `<loop>` is ignored with a warning, and the references to undefined solids, volumes,
+      positions and rotations give a clear error.
+
 ## 0.2.0 - 30-11-2026
 - New features:
     - Materials as in Geant4 (G4Isotope, G4Element, G4Material): elements by Z and molar mass (with

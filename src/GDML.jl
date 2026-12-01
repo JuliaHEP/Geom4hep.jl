@@ -44,7 +44,63 @@ function _material_quantity(dicts, e::XMLElement, default::AbstractString)
         haskey(dicts.quantities, attrs["ref"]) || throw(ArgumentError("GDML: quantity $(attrs["ref"]) is not defined"))
         return dicts.quantities[attrs["ref"]]
     end
-    parse(Float64, attrs["value"]) * _parse_unit(_material_units, get(attrs, "unit", default))
+    _num(dicts, Float64, attrs["value"]) * _parse_unit(_material_units, get(attrs, "unit", default))
+end
+
+#--- Evaluation of the GDML expressions (as G4GDMLEvaluator): numbers, the names defined in <define>
+#    (constants, variables, quantities and expressions), the units, pi and e, the arithmetic
+#    operators and the functions of the CLHEP evaluator. Plain numbers take a fast path, parsed
+#    directly in the floating point type of the geometry.
+const _gdml_names = let d = Dict{Symbol,Float64}(:pi => π, :e => ℯ, :twopi => 2π, :halfpi => π/2, :pi2 => π^2)
+    for n in names(Units)
+        v = getfield(Units, n)
+        v isa Real && (d[n] = Float64(v))
+    end
+    d
+end
+const _gdml_functions = Dict{Symbol,Function}(
+    :+ => +, :- => -, :* => *, :/ => /, :^ => ^, :pow => ^,
+    :sin => sin, :cos => cos, :tan => tan, :asin => asin, :acos => acos, :atan => atan, :atan2 => atan,
+    :sinh => sinh, :cosh => cosh, :tanh => tanh, :sqrt => sqrt, :exp => exp, :log => log,
+    :log10 => log10, :abs => abs, :fabs => abs, :min => min, :max => max)
+
+function _gdml_eval(names::AbstractDict{String,Float64}, str::AbstractString)
+    ex = try
+        # "**" is the power operator of CLHEP, and "1." is "1.0" ("1.*pi" is not valid Julia)
+        Meta.parse(replace(strip(str), "**" => "^", r"(\d)\.(?!\d)" => s"\1.0"); raise=true)
+    catch
+        throw(ArgumentError("GDML: cannot evaluate the expression \"$str\""))
+    end
+    _gdml_eval(names, ex, str)
+end
+_gdml_eval(names, x::Real, str) = Float64(x)
+function _gdml_eval(names, x::Symbol, str)
+    k = String(x)
+    haskey(names, k) && return names[k]
+    haskey(_gdml_names, x) && return _gdml_names[x]
+    throw(ArgumentError("GDML: \"$k\" in the expression \"$str\" is not defined"))
+end
+function _gdml_eval(names, x::Expr, str)
+    if x.head == :call && x.args[1] isa Symbol && haskey(_gdml_functions, x.args[1])
+        return Float64(_gdml_functions[x.args[1]]((_gdml_eval(names, a, str) for a in x.args[2:end])...))
+    end
+    throw(ArgumentError("GDML: cannot evaluate the expression \"$str\""))
+end
+_gdml_eval(names, x, str) = throw(ArgumentError("GDML: cannot evaluate the expression \"$str\""))
+
+"""
+    _num(dicts, T, str)
+
+Value of a numeric GDML attribute: a number, or an expression with the names defined in <define>.
+"""
+function _num(dicts, ::Type{T}, str::AbstractString) where T
+    v = tryparse(T, str)
+    v === nothing ? T(_gdml_eval(dicts.constants, str)) : v
+end
+# Value of the attribute `key`, or `default` when it is missing (0, as in G4GDMLReadSolids)
+function _num(dicts, ::Type{T}, attrs::AbstractDict, key::AbstractString, default=0) where T
+    str = get(attrs, key, nothing)
+    str === nothing ? T(default) : _num(dicts, T, str)
 end
 
 struct GDMLDicts{T<:AbstractFloat}
@@ -54,12 +110,14 @@ struct GDMLDicts{T<:AbstractFloat}
     positions::Dict{String, Vector3{T}}
     rotations::Dict{String, RotXYZ{T}}
     quantities::Dict{String, Float64}
+    constants::Dict{String, Float64}        # names usable in the expressions
     function GDMLDicts{T}() where T<:AbstractFloat
         new(Dict{String,AbstractMaterial{T}}(),
             Dict{String,AbstractShape{T}}(),
             Dict{String,Volume{T}}(),
             Dict{String, Vector3{T}}(),
             Dict{String, RotXYZ{T}}(),
+            Dict{String, Float64}(),
             Dict{String, Float64}()
         )
     end
@@ -74,21 +132,19 @@ function fill_define!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
             elemname = name(e)
             attrs = attributes_dict(e)
             if elemname == "position"
-                unit = _unit(attrs, "unit", "mm")
-                positions[attrs["name"]] = Vector3{T}(parse(T, attrs["x"]) * unit, 
-                                                      parse(T, attrs["y"]) * unit, 
-                                                      parse(T, attrs["z"]) * unit)
+                positions[attrs["name"]] = _read_position(dicts, attrs)
             elseif elemname == "rotation"
-                unit = _unit(attrs, "unit", "rad")
-                rotations[attrs["name"]] = RotZYX{T}(parse(T, attrs["z"]) * unit, 
-                                                     parse(T, attrs["y"]) * unit, 
-                                                     parse(T, attrs["x"]) * unit)
+                rotations[attrs["name"]] = _read_rotation(dicts, attrs)
             elseif elemname == "quantity"
                 u = get(attrs, "unit", "")
                 f = haskey(_material_units, u) ? _material_units[u] : haskey(_length_units, u) ? _length_units[u] :
                     haskey(_angle_units, u) ? _angle_units[u] : 1.0
-                dicts.quantities[attrs["name"]] = parse(Float64, attrs["value"]) * f
-            elseif elemname in ("matrix", "constant", "variable")
+                dicts.quantities[attrs["name"]] = dicts.constants[attrs["name"]] = _num(dicts, Float64, attrs["value"]) * f
+            elseif elemname in ("constant", "variable")
+                dicts.constants[attrs["name"]] = _num(dicts, Float64, attrs["value"])
+            elseif elemname == "expression"
+                dicts.constants[attrs["name"]] = _num(dicts, Float64, content(e))
+            elseif elemname in ("matrix", "scale")
                 continue                         # e.g. tables of optical properties: not used
             else
                 @warn "GDML: define $elemname not yet supported" maxlog=1
@@ -110,7 +166,7 @@ function fill_materials!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abst
             for c in children(e)
                 name(c) in ("atom", "atomref") && (A = _material_quantity(dicts, c, "g/mole"))
             end
-            materials[matname] = Isotope{T}(matname, parse(Int, attrs["Z"]), parse(Int, attrs["N"]), A)
+            materials[matname] = Isotope{T}(matname, round(Int, _num(dicts, Float64, attrs["Z"])), round(Int, _num(dicts, Float64, attrs["N"])), A)
         elseif elemname == "element"
             symbol = get(attrs, "formula", "")
             A = 0.0
@@ -121,13 +177,13 @@ function fill_materials!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abst
                 elseif name(c) == "fraction"
                     aa = attributes_dict(c)
                     push!(isotopes, materials[aa["ref"]])
-                    push!(abundances, parse(Float64, aa["n"]))
+                    push!(abundances, _num(dicts, Float64, aa["n"]))
                 end
             end
             if !isempty(isotopes)
                 materials[matname] = Element{T}(matname, symbol, isotopes, abundances)
             else
-                Z = parse(Float64, attrs["Z"])
+                Z = _num(dicts, Float64, attrs["Z"])
                 A > 0 || (A = nist_element(T, round(Int, Z)).A)       # natural element of the NIST data
                 materials[matname] = Element{T}(matname, symbol, Z, A)
             end
@@ -150,13 +206,13 @@ function fill_materials!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abst
                     A = _material_quantity(dicts, c, "g/mole")
                 elseif cname == "fraction"
                     aa = attributes_dict(c)
-                    push!(fractions, _gdml_component(dicts, aa["ref"]) => parse(Float64, aa["n"]))
+                    push!(fractions, _gdml_component(dicts, aa["ref"]) => _num(dicts, Float64, aa["n"]))
                 elseif cname == "composite"
                     aa = attributes_dict(c)
-                    push!(atoms, _gdml_component(dicts, aa["ref"]) => parse(Int, aa["n"]))
+                    push!(atoms, _gdml_component(dicts, aa["ref"]) => round(Int, _num(dicts, Float64, aa["n"])))
                 end
             end
-            Z = parse(Float64, get(attrs, "Z", "0"))
+            Z = _num(dicts, Float64, attrs, "Z")
             materials[matname] = if !isempty(atoms) && !isempty(fractions)
                 throw(ArgumentError("GDML: material $matname has both <composite> and <fraction>"))
             elseif !isempty(atoms)
@@ -191,66 +247,67 @@ end
 function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:AbstractFloat
     (; solids) = dicts
     unsupported = Dict{String,Int}()
+    nbroken = nfirst = 0           # booleans with operands missing or not supported, or <firstposition>
     for c in child_nodes(element)
         if is_elementnode(c)
             e = XMLElement(c)
             elemname = name(e)
             attrs = attributes_dict(e)
+            num(key, default=0) = _num(dicts, T, attrs, key, default)
             if elemname == "box"
                 lunit = _lunit(attrs)
-                solids[attrs["name"]] = Box{T}(parse(T, attrs["x"]) * lunit / 2, 
-                                               parse(T, attrs["y"]) * lunit / 2, 
-                                               parse(T, attrs["z"]) * lunit / 2)
+                solids[attrs["name"]] = Box{T}(num("x") * lunit / 2, 
+                                               num("y") * lunit / 2, 
+                                               num("z") * lunit / 2)
             elseif elemname == "trd"
                 lunit = _lunit(attrs)
-                solids[attrs["name"]] = Trd{T}(parse(T, attrs["x1"]) * lunit / 2, 
-                                               parse(T, attrs["x2"]) * lunit / 2, 
-                                               parse(T, attrs["y1"]) * lunit / 2,
-                                               parse(T, attrs["y2"]) * lunit / 2,
-                                               parse(T, attrs["z"])  * lunit / 2)
+                solids[attrs["name"]] = Trd{T}(num("x1") * lunit / 2, 
+                                               num("x2") * lunit / 2, 
+                                               num("y1") * lunit / 2,
+                                               num("y2") * lunit / 2,
+                                               num("z")  * lunit / 2)
             elseif elemname == "trap"
                 lunit = _lunit(attrs)
                 aunit = _aunit(attrs)
-                solids[attrs["name"]] = Trap{T}(parse(T, attrs["z"]) * lunit / 2, 
-                                                parse(T, attrs["theta"]) * aunit, 
-                                                parse(T, attrs["phi"]) * aunit,
-                                                parse(T, attrs["y1"]) * lunit / 2,
-                                                parse(T, attrs["x1"])  * lunit / 2,
-                                                parse(T, attrs["x2"])  * lunit / 2,
-                                                parse(T, attrs["alpha1"])  * aunit,
-                                                parse(T, attrs["y2"])  * lunit / 2,
-                                                parse(T, attrs["x3"])  * lunit / 2,
-                                                parse(T, attrs["x4"])  * lunit / 2,
-                                                parse(T, attrs["alpha2"])  * aunit)
+                solids[attrs["name"]] = Trap{T}(num("z") * lunit / 2, 
+                                                num("theta") * aunit, 
+                                                num("phi") * aunit,
+                                                num("y1") * lunit / 2,
+                                                num("x1")  * lunit / 2,
+                                                num("x2")  * lunit / 2,
+                                                num("alpha1")  * aunit,
+                                                num("y2")  * lunit / 2,
+                                                num("x3")  * lunit / 2,
+                                                num("x4")  * lunit / 2,
+                                                num("alpha2")  * aunit)
             elseif elemname == "tube"
                 lunit = _lunit(attrs)
                 aunit = _aunit(attrs)
-                solids[attrs["name"]] = Tube{T}(parse(T, attrs["rmin"]) * lunit, 
-                                                parse(T, attrs["rmax"]) * lunit, 
-                                                parse(T, attrs["z"]) * lunit / 2,
-                                                parse(T, attrs["startphi"]) * aunit,
-                                                parse(T, attrs["deltaphi"]) * aunit)
+                solids[attrs["name"]] = Tube{T}(num("rmin") * lunit, 
+                                                num("rmax") * lunit, 
+                                                num("z") * lunit / 2,
+                                                num("startphi") * aunit,
+                                                num("deltaphi") * aunit)
             elseif elemname == "sphere"
                 lunit = _lunit(attrs)
                 aunit = _aunit(attrs)
-                attr(k, default) = haskey(attrs, k) ? parse(T, attrs[k]) : T(default)
-                solids[attrs["name"]] = Sphere{T}(attr("rmin", 0) * lunit, parse(T, attrs["rmax"]) * lunit,
-                                                  attr("startphi", 0) * aunit, attr("deltaphi", 2π/aunit) * aunit,
-                                                  attr("starttheta", 0) * aunit, attr("deltatheta", π/aunit) * aunit)
+                solids[attrs["name"]] = Sphere{T}(num("rmin") * lunit, num("rmax") * lunit,
+                                                  num("startphi") * aunit, num("deltaphi", 2π/aunit) * aunit,
+                                                  num("starttheta") * aunit, num("deltatheta", π/aunit) * aunit)
             elseif elemname == "orb"
-                solids[attrs["name"]] = Sphere{T}(0, parse(T, attrs["r"]) * _lunit(attrs))
+                solids[attrs["name"]] = Sphere{T}(0, num("r") * _lunit(attrs))
             elseif elemname == "opticalsurface"
                 continue                         # optical surfaces are not part of the geometry
             elseif elemname == "cone"
                 lunit = _lunit(attrs)
                 aunit = _aunit(attrs)
-                solids[attrs["name"]] = Cone{T}(parse(T, attrs["rmin1"]) * lunit, 
-                                                parse(T, attrs["rmax1"]) * lunit,
-                                                parse(T, attrs["rmin2"]) * lunit,
-                                                parse(T, attrs["rmax2"]) * lunit, 
-                                                parse(T, attrs["z"]) * lunit / 2,
-                                                parse(T, attrs["startphi"]) * aunit,
-                                                parse(T, attrs["deltaphi"]) * aunit)
+                solids[attrs["name"]] = Cone{T}(num("rmin1") * lunit, 
+                                                num("rmax1") * lunit,
+                                                num("rmin2") * lunit,
+                                                num("rmax2") * lunit, 
+                                                num("z") * lunit / 2,
+                                                num("startphi") * aunit,
+                                                num("deltaphi") * aunit)
             elseif elemname == "polycone"
                 lunit = _lunit(attrs)
                 aunit = _aunit(attrs)
@@ -258,23 +315,23 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                 for cc in child_nodes(e)
                     if name(cc) == "zplane"
                         aa = attributes_dict(XMLElement(cc))
-                        push!(rmax, parse(T, aa["rmax"]) * lunit)
-                        push!(rmin, parse(T, aa["rmin"]) * lunit)
-                        push!(z, parse(T, aa["z"]) * lunit)
+                        push!(rmax, _num(dicts, T, aa, "rmax") * lunit)
+                        push!(rmin, _num(dicts, T, aa, "rmin") * lunit)
+                        push!(z, _num(dicts, T, aa, "z") * lunit)
                     end
                 end
                 N = length(rmax)
                 solids[attrs["name"]] = Polycone{T}(rmin, rmax, z,
-                                                    parse(T, attrs["startphi"]) * aunit,
-                                                    parse(T, attrs["deltaphi"]) * aunit)
+                                                    num("startphi") * aunit,
+                                                    num("deltaphi") * aunit)
             elseif elemname == "torus"
                 lunit = _lunit(attrs)
                 aunit = _aunit(attrs)
-                solids[attrs["name"]] = Torus{T}(parse(T, get(attrs, "rmin", "0")) * lunit,
-                                                 parse(T, attrs["rmax"]) * lunit,
-                                                 parse(T, attrs["rtor"]) * lunit,
-                                                 parse(T, get(attrs, "startphi", "0")) * aunit,
-                                                 parse(T, get(attrs, "deltaphi", "360")) * aunit)
+                solids[attrs["name"]] = Torus{T}(num("rmin", 0) * lunit,
+                                                 num("rmax") * lunit,
+                                                 num("rtor") * lunit,
+                                                 num("startphi", 0) * aunit,
+                                                 num("deltaphi", 2π/aunit) * aunit)
             elseif elemname == "polyhedra"
                 lunit = _lunit(attrs)
                 aunit = _aunit(attrs)
@@ -282,28 +339,29 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                 for cc in child_nodes(e)
                     if name(cc) == "zplane"
                         aa = attributes_dict(XMLElement(cc))
-                        push!(rmax, parse(T, aa["rmax"]) * lunit)
-                        push!(rmin, parse(T, get(aa, "rmin", "0")) * lunit)
-                        push!(z, parse(T, aa["z"]) * lunit)
+                        push!(rmax, _num(dicts, T, aa, "rmax") * lunit)
+                        push!(rmin, _num(dicts, T, aa, "rmin", 0) * lunit)
+                        push!(z, _num(dicts, T, aa, "z") * lunit)
                     end
                 end
-                solids[attrs["name"]] = Polyhedra{T}(parse(Int, attrs["numsides"]), rmin, rmax, z,
-                                                     parse(T, attrs["startphi"]) * aunit,
-                                                     parse(T, attrs["deltaphi"]) * aunit)
+                solids[attrs["name"]] = Polyhedra{T}(round(Int, num("numsides")), rmin, rmax, z,
+                                                     num("startphi") * aunit,
+                                                     num("deltaphi") * aunit)
             elseif elemname == "cutTube"
                 lunit = _lunit(attrs)
                 aunit = _aunit(attrs)
-                solids[attrs["name"]] = CutTube{T}(parse(T, attrs["rmin"]) * lunit,
-                                                   parse(T, attrs["rmax"]) * lunit,
-                                                   parse(T, attrs["z"]) * lunit / 2,   # GDML gives the full length
-                                                   parse(T, attrs["startphi"]) * aunit,
-                                                   parse(T, attrs["deltaphi"]) * aunit,
-                                                   Vector3{T}(parse(T, attrs["lowX"]), parse(T, attrs["lowY"]), parse(T, attrs["lowZ"])),
-                                                   Vector3{T}(parse(T, attrs["highX"]), parse(T, attrs["highY"]), parse(T, attrs["highZ"])))
+                solids[attrs["name"]] = CutTube{T}(num("rmin") * lunit,
+                                                   num("rmax") * lunit,
+                                                   num("z") * lunit / 2,   # GDML gives the full length
+                                                   num("startphi") * aunit,
+                                                   num("deltaphi") * aunit,
+                                                   Vector3{T}(num("lowX"), num("lowY"), num("lowZ")),
+                                                   Vector3{T}(num("highX"), num("highY"), num("highZ")))
             elseif elemname in ("union", "subtraction", "intersection") 
                 first = nothing
                 second = nothing
                 transformation = read_transformation(dicts, e)
+                isone(read_transformation(dicts, e, "first")) || (nfirst += 1)
                 for cc in child_nodes(e)
                     if is_elementnode(cc)
                         aa = attributes_dict(XMLElement(cc))
@@ -314,9 +372,18 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                         end
                     end
                 end
-                if isnothing(first) || isnothing(second)
-                    # Broken GDML: keep whatever operand is valid (or nothing at all for intersections)
-                    solids[attrs["name"]] = elemname == "intersection" || isnothing(first) ? NoShape{T}() : first
+                valid(s) = !isnothing(s) && !(s isa NoShape)
+                if !valid(first) || !valid(second)
+                    # Operand missing (broken GDML) or not supported: keep the valid operand of a
+                    # union or the first of a subtraction, or nothing at all
+                    solids[attrs["name"]] = if elemname != "intersection" && valid(first)
+                        first
+                    elseif elemname == "union" && valid(second) && isone(transformation)
+                        second
+                    else
+                        NoShape{T}()
+                    end
+                    nbroken += 1
                 elseif elemname == "union"
                     solids[attrs["name"]] = BooleanUnion(first, second, transformation)
                 elseif elemname == "subtraction"
@@ -324,6 +391,8 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                 elseif elemname == "intersection"
                     solids[attrs["name"]] = BooleanIntersection(first, second, transformation)
                 end
+            elseif elemname == "loop"
+                @warn "GDML: <loop> is not supported; ignored" maxlog=1
             else
                 unsupported[elemname] = get(unsupported, elemname, 0) + 1
                 solids[attrs["name"]] = NoShape{T}()
@@ -331,6 +400,8 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
         end
     end
     isempty(unsupported) || @warn "GDML: unsupported shapes replaced by NoShape" unsupported
+    nbroken > 0 && @warn "GDML: $nbroken boolean solids with operands missing or not supported, reduced to their valid operands"
+    nfirst > 0 && @warn "GDML: the transformation of the first solid of $nfirst boolean solids (<firstposition>, <firstrotation>) is not supported; ignored"
 end
 
 function _get_solid(solids::Dict, ref::AbstractString, owner::AbstractString)
@@ -356,7 +427,7 @@ function fill_volumes!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstra
                     if is_elementnode(cc)
                         aa = attributes_dict(XMLElement(cc))
                         if  name(cc) == "solidref"
-                            shape = solids[aa["ref"]]
+                            shape = _ref(solids, aa["ref"], "solid")
                         elseif name(cc) == "materialref"
                             material = _gdml_material(dicts, aa["ref"])
                         elseif name(cc) == "physvol"
@@ -366,7 +437,7 @@ function fill_volumes!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstra
                                 if is_elementnode(ccc)
                                     aa = attributes_dict(XMLElement(ccc))
                                     if name(ccc) == "volumeref"
-                                        daughter = volumes[aa["ref"]]
+                                        daughter = _ref(volumes, aa["ref"], "volume")
                                     end
                                 end
                             end
@@ -379,33 +450,46 @@ function fill_volumes!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstra
                     place_daughter!(volume, pvol.transformation, pvol.volume)
                 end
                 volumes[volname] = volume
+            elseif elemname == "loop"
+                @warn "GDML: <loop> is not supported; ignored" maxlog=1
             end
         end
     end
 end
 
-# fill Transformation3D
-function read_transformation(dicts::GDMLDicts{T}, element::XMLElement) where T
+# <position> and <rotation>: the missing components are 0
+function _read_position(dicts::GDMLDicts{T}, attrs::AbstractDict) where T
+    unit = _unit(attrs, "unit", "mm")
+    Vector3{T}(_num(dicts, T, attrs, "x") * unit, _num(dicts, T, attrs, "y") * unit, _num(dicts, T, attrs, "z") * unit)
+end
+function _read_rotation(dicts::GDMLDicts{T}, attrs::AbstractDict) where T
+    unit = _unit(attrs, "unit", "rad")
+    RotZYX{T}(_num(dicts, T, attrs, "z") * unit, _num(dicts, T, attrs, "y") * unit, _num(dicts, T, attrs, "x") * unit)
+end
+function _ref(dict::AbstractDict, ref::AbstractString, what::AbstractString)
+    haskey(dict, ref) || throw(ArgumentError("GDML: $what \"$ref\" is not defined"))
+    dict[ref]
+end
+
+# fill Transformation3D: the children <position>, <rotation>, <positionref> and <rotationref>, or
+# with `prefix="first"` the <firstposition>, ... of the first solid of a boolean
+function read_transformation(dicts::GDMLDicts{T}, element::XMLElement, prefix::AbstractString="") where T
     (; positions, rotations) = dicts
     position = Vector3{T}(0,0,0)
     rotation = RotZYX{T}(0,0,0)
+    pos, rot, posref, rotref = isempty(prefix) ? ("position", "rotation", "positionref", "rotationref") :
+                               (prefix * "position", prefix * "rotation", prefix * "positionref", prefix * "rotationref")
     for c in child_nodes(element)
         if is_elementnode(c)
-            aa = attributes_dict(XMLElement(c))
-            if name(c) == "position"
-                unit = _unit(aa, "unit", "mm")
-                position = Vector3{T}(parse(T, aa["x"]) * unit, 
-                                      parse(T, aa["y"]) * unit,
-                                      parse(T, aa["z"]) * unit)
-            elseif name(c) == "rotation"
-                unit = _unit(aa, "unit", "rad")
-                rotation = RotZYX{T}(parse(T, aa["z"]) * unit, 
-                                     parse(T, aa["y"]) * unit, 
-                                     parse(T, aa["x"]) * unit)
-            elseif name(c) == "positionref"
-                position = positions[aa["ref"]]
-            elseif name(c) == "rotationref"
-                rotation = rotations[aa["ref"]]
+            cname = name(c)
+            if cname == pos
+                position = _read_position(dicts, attributes_dict(XMLElement(c)))
+            elseif cname == rot
+                rotation = _read_rotation(dicts, attributes_dict(XMLElement(c)))
+            elseif cname == posref
+                position = _ref(positions, attributes_dict(XMLElement(c))["ref"], "position")
+            elseif cname == rotref
+                rotation = _ref(rotations, attributes_dict(XMLElement(c))["ref"], "rotation")
             end
         end
     end
@@ -419,14 +503,16 @@ end
 
 Read a GDML file and return its world volume, with the shapes, materials and volume hierarchy it
 defines, with floating point type `T`. Lengths are converted to mm and angles to radians. Solids
-that are not supported are replaced by [`NoShape`](@ref) with a warning.
+that are not supported are replaced by [`NoShape`](@ref) with a warning (and the booleans with such
+an operand are reduced to their valid operand). The numeric attributes can be expressions with the
+constants, variables, quantities and expressions of `<define>`, the units and the math functions.
 """
 function read_gdml(fname::String, ::Type{T}=Float64) where T
     dicts = GDMLDicts{T}()
     world = nothing
     xdoc = parse_file(fname)
     xroot = root(xdoc) 
-    if name(xroot) != "gdml"
+    if !startswith(name(xroot), "gdml")          # also e.g. <gdml_simple_extension>
         throw(ArgumentError("File $fname is not a GDML file"))
     end
     for c in child_nodes(xroot)  # c is an instance of XMLNode
@@ -446,7 +532,7 @@ function read_gdml(fname::String, ::Type{T}=Float64) where T
                         ee = XMLElement(cc)
                         attrs = attributes_dict(ee)
                         if name(ee) == "world"
-                           world = dicts.volumes[attrs["ref"]] 
+                           world = _ref(dicts.volumes, attrs["ref"], "world volume")
                         end
                     end
                 end
