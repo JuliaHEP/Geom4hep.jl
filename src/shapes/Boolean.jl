@@ -73,6 +73,24 @@ function BooleanIntersection(left::AbstractShape{T}, right::NoShape{T}, place::T
     return right
 end
 
+function BooleanUnion(left::AbstractShape{T}, right::NoShape{T}, place::Transformation3D{T}=one(Transformation3D{T})) where T<:AbstractFloat
+    return left
+end
+
+function BooleanUnion(left::NoShape{T}, right::AbstractShape{T}, place::Transformation3D{T}=one(Transformation3D{T})) where T<:AbstractFloat
+    isone(place) || throw(ArgumentError("BooleanUnion of an empty shape with a placed shape: not supported"))
+    return right
+end
+
+function BooleanSubtraction(left::AbstractShape{T}, right::NoShape{T}, place::Transformation3D{T}=one(Transformation3D{T})) where T<:AbstractFloat
+    return left
+end
+
+# Both operands empty (resolves the ambiguity of the methods above)
+for op in (:BooleanUnion, :BooleanSubtraction, :BooleanIntersection)
+    @eval $op(left::NoShape{T}, right::NoShape{T}, place::Transformation3D{T}=one(Transformation3D{T})) where T<:AbstractFloat = left
+end
+
 #---Utilities---------------------------------------------------------------------------------------
 
 #---Printing and Plotting---------------------------------------------------------------------------

@@ -59,3 +59,87 @@ end
     @test Geom4hep._aunit(Dict{String,String}()) == 1               # default rad
     @test_throws ArgumentError Geom4hep._lunit(Dict("lunit" => "furlong"))
 end
+
+@testset "GDML expressions and defaults{$T}" for T in (Float64, Float32)
+    names = Dict("HALFPI" => π/2, "w" => 3.0)
+    @test Geom4hep._gdml_eval(names, "2*(HALFPI+0.2*pi)") ≈ 2 * (π/2 + 0.2π)
+    @test Geom4hep._gdml_eval(names, "1.*pi") ≈ π                     # "1." is valid in CLHEP, not in Julia
+    @test Geom4hep._gdml_eval(names, "w**2 + sqrt(4)") ≈ 11
+    @test Geom4hep._gdml_eval(names, "2*cm + 1*m") ≈ 1020             # the units are known
+    @test Geom4hep._gdml_eval(names, "-w/2") ≈ -1.5
+    @test_throws ArgumentError Geom4hep._gdml_eval(names, "undefined_name * 2")
+    @test_throws ArgumentError Geom4hep._gdml_eval(names, "run(`ls`)")       # only arithmetic and math functions
+    @test_throws ArgumentError Geom4hep._gdml_eval(names, "1 +")
+    dicts = Geom4hep.GDMLDicts{T}()
+    @test Geom4hep._num(dicts, T, " 125") == T(125)                   # plain numbers: parsed directly
+    @test Geom4hep._num(dicts, T, "0.1") === parse(T, "0.1")
+
+    file = tempname() * ".gdml"
+    write(file, """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <gdml_simple_extension>
+      <define>
+        <constant name="HALFPI" value="pi/2."/>
+        <constant name="TWOPI" value="2.*pi"/>
+        <variable name="wextent" value="2000"/>
+        <expression name="customangle">2*(HALFPI+0.2*pi)</expression>
+        <quantity name="tlen" type="length" value="10" unit="cm"/>
+        <position name="shiftx" x="-wextent/8"/>
+        <rotation name="rotz" z="90" unit="deg"/>
+      </define>
+      <materials>
+        <material name="Iron" Z="26"><D value="7.87"/><atom value="55.845"/></material>
+      </materials>
+      <solids>
+        <box name="WorldBox" x="wextent" y="wextent" z="wextent"/>
+        <tube name="t1" z="tlen" rmax="10" deltaphi="customangle" aunit="rad"/>
+        <torus name="tor" rmax="5" rtor="50"/>
+        <eltube name="et" dx="30" dy="50" dz="40"/>
+        <union name="u1"><first ref="t1"/><second ref="et"/><position name="p" x="5"/></union>
+        <subtraction name="s1"><first ref="et"/><second ref="t1"/></subtraction>
+        <union name="u2"><first ref="et"/><second ref="t1"/></union>
+        <intersection name="i1"><first ref="t1"/><second ref="et"/></intersection>
+      </solids>
+      <structure>
+        <volume name="T"><materialref ref="Iron"/><solidref ref="t1"/></volume>
+        <volume name="Tor"><materialref ref="Iron"/><solidref ref="tor"/></volume>
+        <volume name="U1"><materialref ref="Iron"/><solidref ref="u1"/></volume>
+        <volume name="S1"><materialref ref="Iron"/><solidref ref="s1"/></volume>
+        <volume name="U2"><materialref ref="Iron"/><solidref ref="u2"/></volume>
+        <volume name="I1"><materialref ref="Iron"/><solidref ref="i1"/></volume>
+        <volume name="World">
+          <materialref ref="Iron"/><solidref ref="WorldBox"/>
+          <physvol><volumeref ref="T"/><positionref ref="shiftx"/><rotationref ref="rotz"/></physvol>
+          <physvol><volumeref ref="Tor"/><position name="pz" z="100"/></physvol>
+          <physvol><volumeref ref="U1"/></physvol>
+          <physvol><volumeref ref="S1"/></physvol>
+          <physvol><volumeref ref="U2"/></physvol>
+          <physvol><volumeref ref="I1"/></physvol>
+        </volume>
+      </structure>
+      <setup name="Default" version="1.0"><world ref="World"/></setup>
+    </gdml_simple_extension>
+    """)
+    w = @test_logs (:warn, r"unsupported shapes") (:warn, r"4 boolean solids") match_mode=:any read_gdml(file, T)
+    rm(file)
+    @test extent(w.shape)[2] ≈ Point3{T}(1000, 1000, 1000)
+    vols = Dict(d.volume.label => d for d in w.daughters)
+    t = vols["T"]
+    @test t.volume.shape isa Tube{T}
+    @test t.volume.shape.rmin == 0 && t.volume.shape.z ≈ 50                # rmin missing: 0; tlen = 100 mm
+    @test t.volume.shape.Δϕ ≈ T(2 * (π/2 + 0.2π))
+    @test t.transformation.translation ≈ Vector3{T}(-250, 0, 0)            # y and z missing: 0
+    @test vols["Tor"].volume.shape.Δϕ ≈ T(2π)                              # deltaphi missing: 2π in any aunit
+    @test vols["Tor"].transformation.translation ≈ Vector3{T}(0, 0, 100)
+    @test vols["U1"].volume.shape === t.volume.shape                       # union with an unsupported operand
+    @test vols["U2"].volume.shape === t.volume.shape                       # union with an unsupported first operand
+    # a subtraction from an unsupported solid, and an intersection with one, are empty (NoShape):
+    # their volumes, without daughters, are not placed
+    @test !haskey(vols, "S1") && !haskey(vols, "I1")
+
+    # the constructors of booleans with an empty operand
+    b, n = Box{T}(1, 1, 1), NoShape{T}()
+    @test BooleanUnion(b, n) === b && BooleanUnion(n, b) === b && BooleanSubtraction(b, n) === b
+    @test BooleanUnion(n, n) === n && BooleanSubtraction(n, n) === n && BooleanIntersection(n, n) === n
+    @test_throws ArgumentError BooleanUnion(n, b, Transformation3D{T}(1, 0, 0))
+end

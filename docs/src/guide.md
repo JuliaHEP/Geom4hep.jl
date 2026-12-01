@@ -234,7 +234,15 @@ world = read_gdml("cms2018.gdml", Float32)
 
 The materials, the shapes in the table of [supported shapes](@ref Supported-shapes), the booleans,
 the volumes, the physical volumes and the assemblies are read, with the units of the file converted to
-mm and radians. Solids that are not supported are replaced by [`NoShape`](@ref) with a warning.
+mm and radians. Solids that are not supported are replaced by [`NoShape`](@ref) with a warning, and
+the booleans with such an operand are reduced to their valid operand (the first of a subtraction, or
+either one of a union), or are empty.
+
+The numeric attributes can be expressions, as in Geant4: numbers, the `<constant>`, `<variable>`,
+`<quantity>` and `<expression>` of the `<define>` section, the units (`2*cm`), `pi`, the arithmetic
+operators and the usual math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`). The attributes that
+are missing are 0, as in Geant4 (e.g. a `<position>` with only `x`). The `<loop>` and `<matrix>`
+elements are not supported.
 
 The materials are read as by Geant4: isotopes, elements (by `Z` and molar mass, or by isotopes),
 materials of a single element, compounds (`<composite>`), mixtures of elements and materials
