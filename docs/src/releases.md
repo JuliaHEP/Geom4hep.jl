@@ -21,6 +21,18 @@
       `<constant>`, `<variable>`, `<quantity>` and `<expression>` of `<define>`, the units, `pi`,
       the arithmetic operators and the math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`).
 - Fixes:
+    - Shapes with ϕ sectors (`Tube`, `Cone`, `Polycone`): `safety_to_in` could overestimate the
+      distance (e.g. the distance to the axis for a point in the ϕ range outside `rmax`), and in
+      the concave sectors (Δϕ > π) `distance_to_in` could miss the entry through a ϕ face. The
+      faces of the ϕ range are now treated as half-planes.
+    - `Cone`: `distance_to_in` and `distance_to_out` could miss the conical surface for the rays
+      steeper than the surface (e.g. close to the axis, near a tip): the two roots of the
+      quadratic equation are now ordered and checked for the direction of the crossing, the
+      "moving away" shortcut takes the slope into account, and the root is refined for the
+      rays close to tangent in single precision. This also fixes `Polycone.distance_to_in` for the
+      sections with a tip.
+    - `Polycone.inside` at the plane between two sections: the points on a ϕ face or a lateral
+      surface are on the surface (they were inside).
     - GDML: a boolean solid with an operand that is not supported (e.g. a union with an `eltube`)
       made `read_gdml` fail; it is now reduced to its valid operand, with a warning.
       `BooleanUnion` and `BooleanSubtraction` with a `NoShape` operand return the other operand.

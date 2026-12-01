@@ -124,9 +124,15 @@ function inside(pcone::Polycone{T}, point::Point3{T})::Int64  where T
     if indexLow == indexHigh
         return inside(pcone.sections[indexLow], point-Vector3{T}(0,0,pcone.zᵢ[indexLow]))
     else
-        insideLow = inside(pcone.sections[indexLow], point-Vector3{T}(0,0,pcone.zᵢ[indexLow]))
-        insideHigh = inside(pcone.sections[indexHigh], point-Vector3{T}(0,0,pcone.zᵢ[indexHigh]))
-        insideLow == kSurface && insideHigh == kSurface && return kInside
+        # near the plane between two sections: the point is classified in each section moved inside
+        # it, away from the plane (it is on the surface if it is on a ϕ face or a lateral surface,
+        # or on a step between the sections)
+        zseam = pcone.zᵢ[indexLow] + pcone.sections[indexLow].z
+        plow  = Point3{T}(x, y, zseam - tolerance(T) - pcone.zᵢ[indexLow])
+        phigh = Point3{T}(x, y, zseam + tolerance(T) - pcone.zᵢ[indexHigh])
+        insideLow = inside(pcone.sections[indexLow], plow)
+        insideHigh = inside(pcone.sections[indexHigh], phigh)
+        insideLow == kInside && insideHigh == kInside && return kInside
         insideLow == kOutside && insideHigh == kOutside && return kOutside
         return kSurface
     end

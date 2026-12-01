@@ -50,13 +50,41 @@ end
 is_outside(w::Wedge{T}, p::Point2{T}; tol::T=T(0) ) where T<:AbstractFloat = is_outside(w, p[1], p[2]; tol=tol)
 is_inside(w::Wedge{T}, p::Point2{T}; tol::T=T(0) ) where T<:AbstractFloat = is_inside(w, p[1], p[2]; tol=tol)
 
-function safety_to_out(w::Wedge{T}, x::T, y::T) where T<:AbstractFloat
-    (; normal1, normal2, Δϕ) = w
-    dist1 = x * normal1[1] + y * normal1[2]
-    dist2 = x * normal2[1] + y * normal2[2]
-    if Δϕ < π 
-      min(dist1, dist2)
-    else
-      max(dist1, dist2)
-    end
+"""
+    wedge_distance(w, x, y)
+
+Signed distance from the point (x, y) to the ϕ range of the wedge: positive outside, negative inside
+(minus the distance to its boundary). The faces of the wedge are half-planes from the z axis: beyond
+the axis, the distance to a face is the distance to the axis.
+"""
+@inline function wedge_distance(w::Wedge{T}, x::T, y::T) where T<:AbstractFloat
+    (; along1, along2, normal1, normal2, Δϕ) = w
+    r = sqrt(x * x + y * y)
+    s1 = normal1[1] * x + normal1[2] * y         # the normals point into the wedge
+    s2 = normal2[1] * x + normal2[2] * y
+    d1 = along1[1] * x + along1[2] * y >= 0 ? abs(s1) : r
+    d2 = along2[1] * x + along2[2] * y >= 0 ? abs(s2) : r
+    d = min(d1, d2)
+    isin = Δϕ <= π ? (s1 >= 0) & (s2 >= 0) : (s1 >= 0) | (s2 >= 0)
+    isin ? -d : d
+end
+
+safety_to_out(w::Wedge{T}, x::T, y::T) where T<:AbstractFloat = -wedge_distance(w, x, y)
+
+"""
+    wedge_face_entry(along, normal, p, d)
+
+Distance along the ray (p, d), projected on the xy plane (`d` is not normalized: the distance is in
+the units of the 3D ray), to its entry into the wedge through the face with the direction `along`
+and the inward `normal`, or `Inf`. The ray must cross the plane of the face towards the inside, in
+the half-plane of the face (not beyond the axis). The extent of the face in r and z is not checked.
+"""
+@inline function wedge_face_entry(along::Vector2{T}, normal::Vector2{T}, p::Point2{T}, d::Vector2{T}) where T<:AbstractFloat
+    dn = d[1] * normal[1] + d[2] * normal[2]
+    dn <= 0 && return T(Inf)
+    t = -(p[1] * normal[1] + p[2] * normal[2]) / dn
+    t < -tolerance(T)/2 && return T(Inf)          # the point is already beyond the plane
+    hx, hy = p[1] + t * d[1], p[2] + t * d[2]
+    hx * along[1] + hy * along[2] < -tolerance(T) && return T(Inf)
+    max(t, zero(T))
 end
