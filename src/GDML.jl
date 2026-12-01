@@ -357,6 +357,19 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                                                    num("deltaphi") * aunit,
                                                    Vector3{T}(num("lowX"), num("lowY"), num("lowZ")),
                                                    Vector3{T}(num("highX"), num("highY"), num("highZ")))
+            elseif elemname in ("genericPolycone", "genericPolyhedra")   # (r, z) corners
+                lunit = _lunit(attrs)
+                aunit = _aunit(attrs)
+                r, z = Float64[], Float64[]
+                for cc in child_nodes(e)
+                    is_elementnode(cc) && name(cc) == "rzpoint" || continue
+                    aa = attributes_dict(XMLElement(cc))
+                    push!(r, _num(dicts, Float64, aa, "r") * lunit)
+                    push!(z, _num(dicts, Float64, aa, "z") * lunit)
+                end
+                ϕ₀, Δϕ = num("startphi") * aunit, num("deltaphi") * aunit
+                solids[attrs["name"]] = elemname == "genericPolycone" ? GenericPolycone{T}(ϕ₀, Δϕ, r, z) :
+                                        GenericPolyhedra{T}(ϕ₀, Δϕ, round(Int, num("numsides")), r, z)
             elseif elemname == "eltube"
                 lunit = _lunit(attrs)
                 solids[attrs["name"]] = EllipticalTube{T}(num("dx") * lunit, num("dy") * lunit, num("dz") * lunit)

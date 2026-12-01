@@ -9,6 +9,7 @@ using Geom4hep, LinearAlgebra
     include("testCone.jl")
     include("testPolycone.jl")
     include("testPolyhedra.jl")
+    include("testGenericPolycone.jl")
     include("testTorus.jl")
     include("testTrap.jl")
     include("testCutTube.jl")
