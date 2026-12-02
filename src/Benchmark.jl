@@ -232,8 +232,10 @@ benchmark_shape(b::ShapeBenchmark; kwargs...) =
 
 The shape benchmarks of VecGeom (test/benchmark/*Benchmark.cpp) for the shapes of Geom4hep, with the
 same shape parameters, world box, placement, number of points and repetitions as the defaults of
-the VecGeom programs. Not reproduced: the corner-defined Trapezoid (type 1) and the (r,z) Polycone
-(type 4).
+the VecGeom programs. Not reproduced: the corner-defined Trapezoid (type 1), the (r,z) Polycone
+(type 4) and the GenericPolycone (its profile has two intervals of r at the same z). The tessellated
+sphere has 10 × 10 cells (`-ngrid 10`, 100 facets) instead of 100 × 100: `Tessellated` has no
+acceleration structure over its facets.
 """
 function vecgeom_suite(::Type{T}=Float64) where T
     B(name, shape, world, placement, npoints, nrep, prog) = ShapeBenchmark{T}(name, shape, Vector3{T}(world...), placement, npoints, nrep, prog)
@@ -251,6 +253,14 @@ function vecgeom_suite(::Type{T}=Float64) where T
                  (1, pcone([0.2, 0], [1, 1.5], [-1, 3])),
                  (2, pcone([0, 0, 0, 0], [1, 2, 2, 1.5], [-1, -0.5, 0.5, 10])),
                  (3, pcone([0.1, 0.2, 0.2, 0.5], [1, 2, 2, 1.5], [-1, -0.5, 0.5, 10])))
+    gtrap(xs, ys, z) = GenericTrap{T}(z, collect(zip(xs, ys)))
+    gentraps = ((0, gtrap([-3, -2.5, 3, 2.5, -2, -2, 2, 2], [-2.5, 3, 2.5, -3, -2, 2, 2, -2], 10), (10, 10, 10)),    # twisted
+                (1, gtrap([-3, -3, 3, 3, -2, -2, 2, 2], [-3, 3, 3, -3, -2, 2, 2, -2], 10), (10, 10, 10)),
+                (2, gtrap([0.896627857949204, -0.948748880854048, -1.63491584809173, 1.46457499100965,
+                           -5.65714565287452, -7.50463942638245, -23.6312418315791, -20.5248321431158],
+                          [613.710713143274, 613.710713143274, 2000.80727630046, 2000.80727630046,
+                           616.052231799555, 616.052231799555, 2008.45977950464, 2008.45977950464], 7.08333333333333),
+                 (25, 2010, 10)))                                              # LAr__EMEC__OuterWheelLead02
     pgon(n, rmin, rmax, z, ϕ₀=0, Δϕ=2π) = Polyhedra{T}(n, rmin, rmax, z, ϕ₀, Δϕ)
     polyhedra = ((0, pgon(5, [0, 0, 0, 0, 0], [2, 3, 2, 3, 2], [-4, -2, 0, 2, 4])),
                  (1, pgon(5, [1, 0.75, 0.5, 0.75, 1], fill(1.5, 5), [-4, -1, 0, 1, 4])),
@@ -271,8 +281,39 @@ function vecgeom_suite(::Type{T}=Float64) where T
         [B("Polyhedron type $k", s, (5, 5, 10), tr(0, 0, 0), 10000, 4, "PolyhedronBenchmark -type $k") for (k, s) in polyhedra]...,
         B("Torus", Torus{T}(1.2, 3.1, 5, 0, 2π), (16.2, 16.2, 16.2), tr(0, 0, 0), 1024, 4, "TorusBenchmark2"),
         B("MultiUnion", _random_boxes(T, 100), (20, 20, 20), tr(0, 0, 0), 1024, 4, "MultiUnionBenchmark"),
+        B("Para", Para{T}(20, 30, 40, 30deg, 15deg, 30deg), (80, 120, 160), tr(5, 5, 5), 16384, 1, "ParallelepipedBenchmark"),
+        B("EllipticalTube", EllipticalTube{T}(5, 10, 7), (100, 100, 100), tr(5, 0, 0), 10240, 1, "EllipticalTubeBenchmark"),
+        B("Ellipsoid", Ellipsoid{T}(3, 4, 5, -4.5, 3.5), (100, 100, 100), tr(5, 0, 0), 10240, 1, "EllipsoidBenchmark"),
+        B("EllipticalCone", EllipticalCone{T}(0.5, 0.4, 20, 10), (100, 100, 100), tr(5, 0, 0), 10240, 1, "EllipticalConeBenchmark"),
+        B("Paraboloid", Paraboloid{T}(7, 3, 5), (20, 20, 28), tr(0, 0, 0), 1024, 1024, "ParaboloidScriptBenchmark"),
+        B("Hype", Hype{T}(10, 20, π/5, π/3, 50), (80, 80, 200), tr(0, 0, 0), 1024, 10, "HypeBenchmark"),
+        B("Tet", Tet{T}((0, 0, 2), (0, 0, 0), (2, 0, 0), (0, 2, 0)), (100, 100, 100), tr(5, 5, 5), 10240, 1, "TetBenchmark"),
+        [B("GenTrap type $k", s, w, tr(0, 0, 0), 1024, 4, "GenTrapBenchmark -type $k") for (k, s, w) in gentraps]...,
+        B("Extruded", ExtrudedSolid{T}([(20cos(i * π / 4), 20sin(i * π / 4)) for i in 0:7], [(-20, (0, 0), 1), (20, (0, 0), 1)]),
+          (30, 30, 30), tr(0, 0, 0), 1024, 4, "ExtrudedBenchmark"),
+        B("Tessellated", _tessellated_orb(T, 100, 10), (200, 200, 200), tr(0, 0, 0), 1024, 4, "TessellatedBenchmark -ngrid 10"),
     ]
     return suite
+end
+
+# Tessellated sphere of radius r with ngrid × ngrid cells in θ and ϕ (triangles at the poles), as
+# TessellatedOrb of the VecGeom benchmarks
+function _tessellated_orb(::Type{T}, r, ngrid) where T
+    vtx(i, j) = (r * sinpi(i / ngrid) * cospi(2j / ngrid), r * sinpi(i / ngrid) * sinpi(2j / ngrid), r * cospi(i / ngrid))
+    vertices = NTuple{3,Float64}[]
+    index = Dict{NTuple{3,Float64},Int}()
+    id(p) = get!(() -> (push!(vertices, p); length(vertices)), index, p)
+    faces = Vector{Int}[]
+    for i in 0:ngrid-1, j in 0:ngrid-1
+        if i == 0
+            push!(faces, [id((0.0, 0.0, Float64(r))), id(vtx(1, j)), id(vtx(1, j + 1))])
+        elseif i == ngrid - 1
+            push!(faces, [id(vtx(i, j)), id((0.0, 0.0, -Float64(r))), id(vtx(i, j + 1))])
+        else
+            push!(faces, [id(vtx(i, j)), id(vtx(i + 1, j)), id(vtx(i + 1, j + 1)), id(vtx(i, j + 1))])
+        end
+    end
+    Tessellated{T}(vertices, faces)
 end
 
 # MultiUnion of `n` boxes with random sizes, positions and orientations, as MultiUnionBenchmark

@@ -2,6 +2,10 @@
 
 ## Unreleased
 - New features:
+    - `vecgeom_suite`: the setups of the VecGeom benchmark programs for the new shapes: Para
+      (Parallelepiped), EllipticalTube, Ellipsoid, EllipticalCone, Paraboloid, Hype, Tet, GenTrap
+      (types 0, 1 and 2), Extruded and Tessellated (the tessellated sphere with 10 × 10 cells,
+      `-ngrid 10`), 36 cases in all.
     - `draw` of volumes: the color of a volume is given by the mean atomic number of its material
       (electrons per atom, rounded), as in Geant4.jl, instead of its element with the largest mass
       fraction. The pure elements keep their colors; e.g. water is now silver (Z ≈ 3.3) and PbWO₄
