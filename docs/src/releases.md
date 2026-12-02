@@ -40,7 +40,19 @@
     - GDML: the numeric attributes can be expressions, evaluated as in Geant4 with the
       `<constant>`, `<variable>`, `<quantity>` and `<expression>` of `<define>`, the units, `pi`,
       the arithmetic operators and the math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`).
+- Performance:
+    - `distance_to_in` of `Sphere` (balls and spherical shells: 29 → 16 ns in the VecGeom benchmark,
+      `Orb` 25 → 13 ns) and `Torus` (539 → 154 ns, VecGeom 167 ns). Sphere: a path for the spheres
+      without θ and ϕ cuts, from the two roots (the general one also checked each root again and
+      computed a whole `distance_to_out` to reject grazing rays). Torus: entering through the outer
+      surface, the search for the exit (only needed to reject grazing rays) is skipped when the
+      curvature bound of the marching shows that the ray stays inside longer than the tolerance;
+      same results.
 - Fixes:
+    - `distance_to_in` of `Sphere` returns -1 for a point inside, as the other shapes (it returned
+      `Inf`). For balls and shells: a point on the surface moving outwards gets no entry (it got a
+      negative distance), and in single precision a large shell is entered through its outer
+      sphere (the entry could be missed, and the exit of the hole returned).
     - GDML: the rotation of the second solid of a boolean was inverted. As in Geant4, it is the
       rotation of the solid (`G4Transform3D(R, position)`), while the one of a `physvol` is its
       inverse (`G4Transform3D(R.inverse(), position)`); they were read in the same way. All the

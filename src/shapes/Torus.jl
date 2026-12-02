@@ -242,6 +242,17 @@ function distance_to_in(tor::Torus{T}, point::Point3{T}, dir::Vector3{T})::T whe
         # the next interval [u, v] of the ray between the surfaces of the tube
         u = outside || incore ? _crossing(tor, point, dir, t, tf, outside ? tor.rmax : tor.rmin, outside) : t
         u > tf && return T(Inf)
+        # Entering through the outer surface, the interval inside the tube is longer than tol if the
+        # ray cannot turn back within tol (D'' ≤ 2/D: D decreases until s* = -D'·D/2, so the search
+        # for the exit cannot stop before), cannot reach the inner surface within tol (D is
+        # 1-Lipschitz) and stays in the bounding region: then u is the entry if it is in the ϕ range
+        # (as below), without searching for the exit v.
+        if outside && tf - u > tol && tor.rmax - tor.rmin - 2ε > tol
+            _, Du, dDu = _circle_distance(tor, point + u * dir, dir)
+            if -dDu * Du / 2 > tol
+                (tor.fullϕ || (a1 <= u && b1 - u > tol) || (a2 <= u && b2 - u > tol)) && return u
+            end
+        end
         v = min(tf, _crossing(tor, point, dir, u, tf, tor.rmax, false))
         tor.rmin > 0 && (v = min(v, _crossing(tor, point, dir, u, v, tor.rmin, true)))
         # its first part within the ϕ range
