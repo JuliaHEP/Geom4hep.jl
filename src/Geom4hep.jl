@@ -68,6 +68,9 @@ Draw a shape, volume hierarchy or BVH in a new figure. Requires a Makie backend 
 - `wireframe=false`: draw the edges of the faces instead of the surfaces (shapes and volumes);
 - `bvh=false` and `maxlevel=999`: draw the bounding boxes of the daughters, and the depth of the
   volume hierarchy to draw (volumes);
+- `daughters=:` (volumes): the daughters of the volume that are drawn, given by their indices in
+  `vol.daughters` (a range, a vector or a single index), e.g. `draw(lhcb; daughters=1:10)` draws
+  the first 10 daughters of a world with hundreds of them, and their hierarchies;
 - `colorby=:material` (volumes, `:level` with `wireframe=true`): the color of the volumes is the
   one of the dominant element of their material (largest mass fraction), and the volumes of
   materials lighter than 0.25 g/cm³ (gases, vacuum) are not drawn; materials with only a density

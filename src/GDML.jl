@@ -424,7 +424,7 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
             elseif elemname in ("union", "subtraction", "intersection") 
                 first = nothing
                 second = nothing
-                transformation = read_transformation(dicts, e)
+                transformation = read_transformation(dicts, e; boolean=true)
                 isone(read_transformation(dicts, e, "first")) || (nfirst += 1)
                 for cc in child_nodes(e)
                     if is_elementnode(cc)
@@ -536,8 +536,13 @@ function _ref(dict::AbstractDict, ref::AbstractString, what::AbstractString)
 end
 
 # fill Transformation3D: the children <position>, <rotation>, <positionref> and <rotationref>, or
-# with `prefix="first"` the <firstposition>, ... of the first solid of a boolean
-function read_transformation(dicts::GDMLDicts{T}, element::XMLElement, prefix::AbstractString="") where T
+# with `prefix="first"` the <firstposition>, ... of the first solid of a boolean.
+# As in Geant4, the rotation of a <physvol> is the inverse of the rotation of the volume
+# (G4Transform3D(R.inverse(), position)), but the one of the second solid of a boolean is not
+# (G4Transform3D(R, position)): the transformation from the frame of the boolean to the one of the
+# solid has the rotation R for a physvol, and its inverse for a boolean (`boolean=true`).
+function read_transformation(dicts::GDMLDicts{T}, element::XMLElement, prefix::AbstractString="";
+                             boolean::Bool=false) where T
     (; positions, rotations) = dicts
     position = Vector3{T}(0,0,0)
     rotation = RotZYX{T}(0,0,0)
@@ -557,7 +562,8 @@ function read_transformation(dicts::GDMLDicts{T}, element::XMLElement, prefix::A
             end
         end
     end
-    Transformation3D{T}(RotMatrix3{T}(rotation), position)
+    R = RotMatrix3{T}(rotation)
+    Transformation3D{T}(boolean ? R' : R, position)
 end
 
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 - New features:
+    - `draw` and `draw!` of a volume: the keyword `daughters` selects the daughters that are drawn
+      (a range, a vector or a single index), e.g. `draw(lhcb; daughters=1:10)` for a world with
+      hundreds of daughters.
     - `GenericPolycone` (G4GenericPolycone, GDML `genericPolycone`) and `GenericPolyhedra` (G4Polyhedra
       with (r, z) corners, GDML `genericPolyhedra`): polycones and polyhedra given by the corners of
       their (r, z) profile, converted to z planes (with steps): `Polycone` and `Polyhedra` shapes. The
@@ -25,6 +28,11 @@
       `<constant>`, `<variable>`, `<quantity>` and `<expression>` of `<define>`, the units, `pi`,
       the arithmetic operators and the math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`).
 - Fixes:
+    - GDML: the rotation of the second solid of a boolean was inverted. As in Geant4, it is the
+      rotation of the solid (`G4Transform3D(R, position)`), while the one of a `physvol` is its
+      inverse (`G4Transform3D(R.inverse(), position)`); they were read in the same way. All the
+      booleans with a rotated operand were wrong (e.g. 466 of the 915 booleans of LHCb, among them
+      the coils of the magnet, and 98 of the 553 of CMS).
     - Shapes with ϕ sectors (`Tube`, `Cone`, `Polycone`): `safety_to_in` could overestimate the
       distance (e.g. the distance to the axis for a point in the ϕ range outside `rmax`), and in
       the concave sectors (Δϕ > π) `distance_to_in` could miss the entry through a ϕ face. The
