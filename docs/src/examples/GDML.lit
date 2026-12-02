@@ -29,7 +29,7 @@ world = read_gdml(joinpath(gdmldir, "polyhedra.gdml"))
 [(d.volume.label, d.volume.shape) for d in world.daughters]
 
 # The volumes can be drawn as any other hierarchy of volumes. By default they are colored by the
-# dominant element of their material, and the volumes of gases and vacuum are not drawn. The
+# mean atomic number of their material, and the volumes of gases and vacuum are not drawn. The
 # volumes of `polycones.gdml` (the envelopes of the CMS electromagnetic calorimeter) are all of
 # air, so they are colored by their level in the hierarchy instead (`colorby=:level`).
 fig = Figure(size=(1000, 400))
@@ -46,10 +46,11 @@ cms = read_gdml(joinpath(gdmldir, "cms2018.gdml"), Float32)
 
 # The muon system is the 7th daughter of the CMS envelope, and the muon barrel the first daughter of
 # the muon system. `world_volume` puts it into a world box of its own. The volumes are colored by
-# the dominant element of their material: the iron of the return yoke in red, and the copper of
-# the cables in blue. The volumes of air (the wheels and the chambers, which contain the yoke) are
-# not drawn. With `clip=:xy` the quadrant x > 0, y > 0 is cut away (as in Geant4.jl), to see the
-# inside: each volume that crosses the quadrant is drawn as its subtraction with a large box.
+# the mean atomic number of their material: the iron of the return yoke in red, and the cables in
+# light yellow (copper with plastic insulation: about 9 electrons per atom). The volumes of air
+# (the wheels and the chambers, which contain the yoke) are not drawn. With `clip=:xy` the
+# quadrant x > 0, y > 0 is cut away (as in Geant4.jl), to see the inside: each volume that crosses
+# the quadrant is drawn as its subtraction with a large box.
 barrel = cms[1, 7, 1]
 world = world_volume(barrel)
 fig = Figure(size=(1200, 600))

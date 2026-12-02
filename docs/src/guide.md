@@ -350,8 +350,9 @@ fig = Figure(); scene = LScene(fig[1, 1])
 draw!(scene, world; wireframe=true, maxlevel=3)
 ```
 
-The volumes are colored by the dominant element of their material (the element with the largest
-mass fraction: iron in red, copper in blue, silicon in yellow, ...), and the volumes of gases and
+The volumes are colored by the mean atomic number of their material (the number of electrons per
+atom, rounded, as in Geant4.jl: iron in red, copper in blue, silicon in yellow, water in silver,
+...), and the volumes of gases and
 vacuum (below 0.25 g/cm³) are not drawn; `colorby=:level` draws all the volumes with grey levels
 by depth instead. The world volume itself is not drawn. Before drawing, the meshes of all the
 volumes are merged into a single mesh with the colors at the vertices (each volume is meshed once,
