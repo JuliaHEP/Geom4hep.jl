@@ -61,23 +61,13 @@ _cross2d(px, py, vx, vy) = vx * py - vy * px
 
 function inside(trd::Trd{T}, point::Point3{T})::Int64  where T<:AbstractFloat
     x, y, z = point
-
-    # inside z?
-    outside = abs(z) > (trd.z + tolerance(T)/2)
-    inside = abs(z) < (trd.z - tolerance(T)/2)
-
-    # inside x?
-    c = _cross2d(abs(x)-trd.x1, z+trd.z, trd.x2-trd.x1, 2*trd.z)
-    outside |= (c < -tolerance(T)/2)
-    inside &= (c > tolerance(T)/2)
-
-    # inside y?
-    c = _cross2d(abs(y)-trd.y1, z+trd.z, trd.y2-trd.y1, 2*trd.z)
-    outside |= (c < -tolerance(T)/2)
-    inside &= (c > tolerance(T)/2)
-
-    # return 
-    inside ? kInside : outside ? kOutside : kSurface
+    # signed distances to the faces (positive outside): the x and y faces are inclined, their
+    # distance is the one along x or y times the cosine of the inclination
+    distz = abs(z) - trd.z
+    distx = (abs(x) - (trd.halfx1plusx2 - trd.fx * z)) * trd.calfx
+    disty = (abs(y) - (trd.halfy1plusy2 - trd.fy * z)) * trd.calfy
+    dist = max(distz, distx, disty)
+    dist > tolerance(T)/2 ? kOutside : dist < -tolerance(T)/2 ? kInside : kSurface
 end
 
 function normal(trd::Trd{T}, point::Point3{T}) where T<:AbstractFloat

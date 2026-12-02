@@ -82,6 +82,9 @@ end
 const CSG_UNION        = Int32(-1)
 const CSG_SUBTRACTION  = Int32(-2)
 const CSG_INTERSECTION = Int32(-3)
+# Kinds of CSG programs with fast paths
+const CSG_GENERIC  = Int32(0)
+const CSG_SUBCHAIN = Int32(1)
 
 "Boolean shape as a postfix program over `ncomp` components (stored in shared arrays of the model)."
 struct FlatCSG{T<:AbstractFloat}
@@ -90,6 +93,7 @@ struct FlatCSG{T<:AbstractFloat}
     first_op::Int32      # offset in `csg_program`
     nops::Int32
     aabb::AABB{T}        # extent of the boolean shape (with tolerance)
+    kind::Int32          # CSG_GENERIC, or CSG_SUBCHAIN: A - B₁ - B₂ - ... (program 1 2 - 3 - ...)
 end
 
 "Shape that is never inside and never hit (replaces unsupported shapes)."

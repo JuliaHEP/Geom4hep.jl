@@ -108,7 +108,11 @@ function _convert_shape!(b::_ModelBuilder{T}, shape::_BooleanLike{T}) where T
     comps, prog = CSGComponent{T}[], Int32[]
     depth = _emit_csg!(b, comps, prog, shape, one(Transformation3D{T}))
     depth <= CSG_MAX_STACK || error("Boolean shape too complex: the CSG program needs a stack of $depth > $CSG_MAX_STACK")
-    csg = FlatCSG{T}(length(b.csg_components), length(comps), length(b.csg_program), length(prog), _tol_aabb(shape, one(Transformation3D{T})))
+    # a chain of subtractions A - B₁ - B₂ - ...: the program 1 2 - 3 - ... n -
+    n = length(comps)
+    subchain = n >= 2 && prog == Int32[1; reduce(vcat, ([k, CSG_SUBTRACTION] for k in 2:n))]
+    csg = FlatCSG{T}(length(b.csg_components), n, length(b.csg_program), length(prog),
+                     _tol_aabb(shape, one(Transformation3D{T})), subchain ? CSG_SUBCHAIN : CSG_GENERIC)
     append!(b.csg_components, comps)
     append!(b.csg_program, prog)
     _store!(b, csg, 1)
