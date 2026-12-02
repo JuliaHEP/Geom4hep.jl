@@ -2,6 +2,10 @@
 
 ## Unreleased
 - New features:
+    - `vecgeom_suite`: the setups of the VecGeom benchmark programs for the new shapes: Para
+      (Parallelepiped), EllipticalTube, Ellipsoid, EllipticalCone, Paraboloid, Hype, Tet, GenTrap
+      (types 0, 1 and 2), Extruded and Tessellated (the tessellated sphere with 10 × 10 cells,
+      `-ngrid 10`), 36 cases in all.
     - `draw` of volumes: the color of a volume is given by the mean atomic number of its material
       (electrons per atom, rounded), as in Geant4.jl, instead of its element with the largest mass
       fraction. The pure elements keep their colors; e.g. water is now silver (Z ≈ 3.3) and PbWO₄
@@ -41,6 +45,10 @@
       `<constant>`, `<variable>`, `<quantity>` and `<expression>` of `<define>`, the units, `pi`,
       the arithmetic operators and the math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`).
 - Performance:
+    - `distance_to_in` of `Box` (13.3 → 9 ns in the VecGeom benchmark, VecGeom 8.0 ns) and `Trd`
+      (41 → 26.5 ns, VecGeom 31 ns), with the same results. Box: the slab interval and the checks by
+      face in one pass. Trd: the early exit of VecGeom (beyond the z planes and moving away), a
+      return at the first face entered, and the face intersections inlined (specialized).
     - `distance_to_in` of `Sphere` (balls and spherical shells: 29 → 16 ns in the VecGeom benchmark,
       `Orb` 25 → 13 ns) and `Torus` (539 → 154 ns, VecGeom 167 ns). Sphere: a path for the spheres
       without θ and ϕ cuts, from the two roots (the general one also checked each root again and
@@ -49,6 +57,7 @@
       curvature bound of the marching shows that the ray stays inside longer than the tolerance;
       same results.
 - Fixes:
+    - `distance_to_in` of `Box` returns -1 for a point inside, as the other shapes (it returned `Inf`).
     - `distance_to_in` of `Sphere` returns -1 for a point inside, as the other shapes (it returned
       `Inf`). For balls and shells: a point on the surface moving outwards gets no entry (it got a
       negative distance), and in single precision a large shell is entered through its outer

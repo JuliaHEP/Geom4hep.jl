@@ -1,6 +1,6 @@
 @testset "Benchmarks{$T}" for T in (Float64, Float32)
     suite = vecgeom_suite(T)
-    @test length(suite) == 24
+    @test length(suite) == 36
     @test all(b -> isfinite(capacity(b.shape)) || b.shape isa MultiUnion, suite)
     # the point sets follow the VecGeom methodology
     for b in suite[[1, 9, 17, end]]

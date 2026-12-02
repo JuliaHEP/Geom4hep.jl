@@ -224,57 +224,38 @@ end
 function distance_to_in(trd::Trd{T}, point::Point3{T}, dir::Vector3{T})::T where T<:AbstractFloat
     x, y, z = point
     dx, dy, dz = dir
-    distance = T(Inf)
+    htol = tolerance(T)/2
+    # beyond the z planes (and their tolerance band) and moving away: no entry (as VecGeom)
+    (abs(z) > trd.z + 2htol) & (z * dz >= 0) && return T(Inf)
 
-    inz = abs(z) < (trd.z - tolerance(T)/2)
+    inz = abs(z) < (trd.z - htol)
     distx = trd.halfx1plusx2 - trd.fx * z
-    inx = (distx - abs(x)) * trd.calfx > tolerance(T)/2
+    inx = (distx - abs(x)) * trd.calfx > htol
     disty = trd.halfy1plusy2 - trd.fy * z
-    iny = (disty - abs(y)) * trd.calfy > tolerance(T)/2
-    inside = inx && iny && inz
-    if inside
-        distance = T(-1)
-    end
-    done = inside
-    done && return distance
-    
-    okz = z * dz < 0
-    okz &= !inz
-    if okz
-        distz = (abs(z) - trd.z)/abs(dz)
+    iny = (disty - abs(y)) * trd.calfy > htol
+    inx & iny & inz && return T(-1)
+    snap(d) = abs(d) < htol ? zero(T) : d
+
+    # hitting the z faces?
+    if (z * dz < 0) & !inz
+        distz = (abs(z) - trd.z) / abs(dz)
         hitx = abs(x + distz * dx)
         hity = abs(y + distz * dy)
-        okzt = z > (trd.z - tolerance(T)/2) && hitx <= trd.x2 && hity <= trd.y2
-        okzb = z < (-trd.z + tolerance(T)/2) && hitx <= trd.x1 && hity <= trd.y1
-        okz &= ( okzt || okzb )
-        if okz
-            distance = distz 
-        end
+        okzt = (z > trd.z - htol) & (hitx <= trd.x2) & (hity <= trd.y2)
+        okzb = (z < -trd.z + htol) & (hitx <= trd.x1) & (hity <= trd.y1)
+        okzt | okzb && return snap(distz)
     end
-    done |= okz
-    if done
-        return abs(distance) < tolerance(T)/2 ? zero(T) : distance
-    end
-
-    # hitting X faces?
-    okx = false
+    # hitting the x or the y faces? The shape is convex: the first face entered is the entry. The
+    # calls are inlined, so that their Bool arguments are constants.
     if !inx
-        okx, distx = face_intersection(trd, point, dir, false, false, true)
-        if okx distance = distx end
-        okx, distx = face_intersection(trd, point, dir, false, true, true)
-        if okx distance = distx end
-    end
-    done |= okx
-    if done
-        return abs(distance) < tolerance(T)/2 ? zero(T) : distance
+        ok, d = @inline face_intersection(trd, point, dir, false, false, true); ok && return snap(d)
+        ok, d = @inline face_intersection(trd, point, dir, false, true, true); ok && return snap(d)
     end
     if !iny
-        oky, disty = face_intersection(trd, point, dir, true, false, true)
-        if oky distance = disty end
-        oky, disty = face_intersection(trd, point, dir, true, true, true)
-        if oky distance = disty end
+        ok, d = @inline face_intersection(trd, point, dir, true, false, true); ok && return snap(d)
+        ok, d = @inline face_intersection(trd, point, dir, true, true, true); ok && return snap(d)
     end
-    return abs(distance) < tolerance(T)/2 ? zero(T) : distance
+    return T(Inf)
 end
 
 function Base.show(io::IO, trd::Trd{T}) where T
