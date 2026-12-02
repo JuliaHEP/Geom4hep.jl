@@ -152,6 +152,12 @@ Find the deepest volume containing the (global) `point`.
 end
 
 #---Computing steps-----------------------------------------------------------------------------------
+# The ray crosses the box (as `intersect`) and enters it before `tmax` (or starts inside it)
+@inline function _ray_hits(bb::AABB{T}, p::Point3{T}, d::Vector3{T}, invd::Vector3{T}, tmax::T) where T
+    tin, tout = intersect_aabox_ray(bb.min, bb.max, p, d, invd)
+    return tin < tout && tout > tolerance(T) / 2 && tin <= tmax
+end
+
 # Smallest step that moves a point: the push tolerance, but at least a few ulps of its coordinates
 # (relevant for Float32 far from the origin, where steps of push_tolerance can be lost in rounding)
 @inline _min_step(p::Point3{T}) where T = max(push_tolerance(T), 8 * eps(max(abs(p[1]), abs(p[2]), abs(p[3]))))
@@ -177,9 +183,42 @@ after crossing it. The new state is computed for the point pushed slightly beyon
     hit = Int32(0)
     invdir = inv.(ldir)
     minstep = _min_step(gpoint)
-    it = _daughters_start(vol)
+    # The daughters whose bounding box the ray enters before the current step (the BVH nodes too):
+    # a daughter is inside its box, so the others cannot be closer, and the step only decreases.
+    # The traversal is written here, not with _next_daughter, as the test depends on `step`.
+    linear = vol.bvh == 0
+    k = Int32(1)                                   # linear scan: next daughter
+    node, j, jend = vol.bvh, Int32(1), Int32(0)    # BVH: next node, entries of the current leaf
     while true
-        pidx, it = _next_daughter(model, vol, it, bb -> intersect(bb, lpoint, ldir, invdir))
+        pidx = Int32(0)
+        if linear
+            while k <= vol.ndaughters
+                cand = vol.first_daughter + k
+                k += Int32(1)
+                _ray_hits(@inbounds(model.placements[cand]).aabb, lpoint, ldir, invdir, step) && (pidx = cand; break)
+            end
+        else
+            while true
+                if j <= jend                           # entries of the current leaf
+                    cand = @inbounds model.bvhindices[j]
+                    j += Int32(1)
+                    _ray_hits(@inbounds(model.placements[cand]).aabb, lpoint, ldir, invdir, step) && (pidx = cand; break)
+                    continue
+                end
+                node == 0 && break
+                n = @inbounds model.bvhnodes[node]
+                if _ray_hits(n.aabb, lpoint, ldir, invdir, step)
+                    if n.count > 0                     # leaf: its entries, then escape
+                        j, jend = n.first, n.first + n.count - Int32(1)
+                        node = n.skip
+                    else                               # internal: descend (left child follows)
+                        node += Int32(1)
+                    end
+                else
+                    node = n.skip
+                end
+            end
+        end
         pidx == 0 && break
         pl = @inbounds model.placements[pidx]
         # The daughter just left ("blocked", as in Geant4) can still contain the point numerically:

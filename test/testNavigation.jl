@@ -26,26 +26,24 @@ end
     place_daughter!(world, Transformation3D{T}(0, 0, 0), inner)
     place_daughter!(world, Transformation3D{T}(50, 0, 0), inner)   # inner centred at x = +50
 
-    for nav in (TrivialNavigator(world), BVHNavigator(world))
-        state = NavigatorState{T}(world, nav)
-        @test locate_global_point!(state, Point3{T}(0, 0, 0))
-        @test current_volume(state) === core
-        @test locate_global_point!(state, Point3{T}(55, 0, 0))
-        @test current_volume(state) === inner
-        @test locate_global_point!(state, Point3{T}(30, 0, 0))
-        @test current_volume(state) === world
-        @test !locate_global_point!(state, Point3{T}(300, 0, 0))
+    for threshold in (0, 100)                     # with BVHs (every volume) and with linear scans
+        model, index = close_geometry(world; with_index=true, bvh_threshold=threshold)
+        label(s) = index.volumes[s.volume].label
+        @test label(locate(model, Point3{T}(0, 0, 0))) == "core"
+        @test label(locate(model, Point3{T}(55, 0, 0))) == "inner"
+        @test label(locate(model, Point3{T}(30, 0, 0))) == "world"
+        @test !in_world(locate(model, Point3{T}(300, 0, 0)))
 
         # Shoot along +x from x = -90 and record the boundaries crossed
         point = Point3{T}(-90, 0, 0)
         dir   = Vector3{T}(1, 0, 0)
-        locate_global_point!(state, point)
+        s = locate(model, point)
         steps, labels = T[], String[]
-        while is_in_volume(state) && length(steps) < 50
-            step = compute_step!(state, point, dir, T(1e6))
+        while in_world(s) && length(steps) < 50
+            step, s = compute_step(model, s, point, dir, T(1e6))
             push!(steps, step)
             point = point + dir * step
-            is_in_volume(state) && push!(labels, current_volume(state).label)
+            in_world(s) && push!(labels, label(s))
         end
         expected = T[80, 8, 4, 8, 30, 8, 4, 8, 40]   # boundaries at -10,-2,2,10,40,48,52,60,100
         @test length(steps) == length(expected)
@@ -55,29 +53,28 @@ end
 end
 
 @testset "Navigator agreement (GDML)" begin
-    T = Float64
-    world = read_gdml(joinpath(@__DIR__, "..", "examples", "boxes.gdml"), T)
-    triv  = NavigatorState{T}(world, TrivialNavigator(world))
-    bvh   = NavigatorState{T}(world, BVHNavigator(world))
-    lo, hi = extent(world.shape)
-    rng = MersenneTwister(1234)
-    ntotal = 0
-    for _ in 1:200
-        p0 = Point3{T}(lo .+ (hi .- lo) .* (T(0.1) .+ T(0.8) .* rand(rng, T, 3)))
-        d  = Vector3{T}(normalize(randn(rng, T, 3)))
-        pa, pb = p0, p0
-        locate_global_point!(triv, pa); locate_global_point!(bvh, pb)
-        @test current_volume(triv) === current_volume(bvh)
-        n = 0
-        while is_in_volume(triv) && n < 1000
-            sa = compute_step!(triv, pa, d, T(1e10))
-            sb = compute_step!(bvh,  pb, d, T(1e10))
-            sa ≈ sb || break
-            pa += d * sa; pb += d * sb; n += 1
+    # the BVHs (with the pruning by the current step) against linear scans of the daughters
+    for f in ("boxes.gdml", "booleans.gdml"), T in (Float64, Float32)
+        world = read_gdml(joinpath(@__DIR__, "..", "examples", f), T)
+        mb, ml = close_geometry(world; bvh_threshold=0), close_geometry(world; bvh_threshold=typemax(Int))
+        lo, hi = extent(world.shape)
+        rng = MersenneTwister(1234)
+        ntotal = nbad = 0
+        for _ in 1:200
+            p0 = Point3{T}(lo .+ (hi .- lo) .* (T(0.1) .+ T(0.8) .* rand(rng, T, 3)))
+            d  = Vector3{T}(normalize(randn(rng, T, 3)))
+            sa, sb = locate(mb, p0), locate(ml, p0)
+            nbad += sa.volume != sb.volume
+            pa, n = p0, 0
+            while in_world(sa) && n < 1000
+                a, sa = compute_step(mb, sa, pa, d, T(1e10))
+                b, sb = compute_step(ml, sb, pa, d, T(1e10))
+                nbad += !(a == b && sa.volume == sb.volume)
+                pa += d * a; n += 1
+            end
+            ntotal += n
         end
-        ntotal += n
-        @test is_in_volume(triv) == is_in_volume(bvh)
-        @test pa ≈ pb
+        @test nbad == 0
+        @test ntotal > 100
     end
-    @test ntotal > 200
 end

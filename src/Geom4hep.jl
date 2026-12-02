@@ -10,7 +10,6 @@ export radiation_length, nuclear_interaction_length, electron_density, mean_exci
 export Transformation3D, RotMatrix3, RotXYZ, one, isone, transform, hasrotation, hastranslation, inv, lmul!
 export PlacedVolume, Volume, Assembly, place_daughter!, draw, draw!, draw_distance_to_in, draw_distance_to_out, world_volume, children
 export AABB, area, volume, BVHParam, build_bvh, BVH, pvolindices
-export AbstractNavigator, TrivialNavigator, BVHNavigator, NavigatorState, compute_step!, locate_global_point!, reset!, is_in_volume, current_volume, closest_daughter, contained_daughters
 export tolerance, push_tolerance
 export read_gdml
 export GeometryModel, ShapeRef, close_geometry, shape_call
@@ -52,7 +51,6 @@ include("MeshCSG.jl")
 include("Materials.jl")
 include("Volume.jl")
 include("BVH.jl")
-include("Navigators.jl")
 include("model/GeometryModel.jl")
 include("model/CSG.jl")
 include("model/CloseGeometry.jl")
