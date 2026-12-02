@@ -1,6 +1,6 @@
 # Release Notes
 
-## Unreleased
+## 0.3.0 - 02-12-2026
 - Breaking changes:
     - The tree-based navigators are removed (`TrivialNavigator`, `BVHNavigator`, `NavigatorState`,
       `compute_step!`, `locate_global_point!`, `is_in_volume`, `current_volume`, ...): they could
