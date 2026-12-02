@@ -7,7 +7,7 @@ A native Julia geometry modeller for HEP, in the spirit of the Geant4/VecGeom ge
 
 Current functionality:
 
-- Basic shapes: `Box`, `Tube`, `Trd`, `Trap`, `Para`, `Cone`, `CutTube`, `Sphere` (also GDML `orb`), `EllipticalTube`, `Ellipsoid`, `Torus`, `Polycone`, `Polyhedra`
+- Basic shapes: `Box`, `Tube`, `Trd`, `Trap`, `Para`, `Cone`, `CutTube`, `Sphere` (also GDML `orb`), `EllipticalTube`, `Ellipsoid`, `EllipticalCone`, `Paraboloid`, `Hype`, `Torus`, `Polycone`, `Polyhedra`
 - Tessellated shapes: `Tessellated` (closed surface of planar facets, convex or not), and `ExtrudedSolid`, `GenericTrap` and `Tet` built as tessellated shapes
 - Boolean shapes: `BooleanUnion`/`BooleanSubtraction`/`BooleanIntersection`, and `MultiUnion` (union of any number of placed shapes)
 - Materials: `Isotope`, `Element`, `Material`
@@ -49,10 +49,10 @@ The solids of Geant4 and their status in Geom4hep (✅ supported, ❌ not yet su
 | `G4Tet` | ✅ `Tet` | `tet` | built as a `Tessellated` shape |
 | `G4GenericPolycone` | ✅ `GenericPolycone` | `genericPolycone` | built as a `Polycone` |
 | `G4EllipticalTube` | ✅ `EllipticalTube` | `eltube` | |
-| `G4EllipticalCone` | ❌ | `elcone` | |
+| `G4EllipticalCone` | ✅ `EllipticalCone` | `elcone` | |
 | `G4Ellipsoid` | ✅ `Ellipsoid` | `ellipsoid` | with z cuts |
-| `G4Paraboloid` | ❌ | `paraboloid` | |
-| `G4Hype` | ❌ | `hype` | |
+| `G4Paraboloid` | ✅ `Paraboloid` | `paraboloid` | |
+| `G4Hype` | ✅ `Hype` | `hype` | |
 | `G4TwistedBox`, `G4TwistedTrd`, `G4TwistedTrap`, `G4TwistedTubs` | ❌ | `twistedbox`, `twistedtrd`, `twistedtrap`, `twistedtubs` | |
 | `G4ScaledSolid` | ❌ | `scaledSolid` | |
 | `G4ReflectedSolid` | ❌ | `reflectedSolid` | |
@@ -85,11 +85,11 @@ problems (they can miss boundaries of non-convex mother volumes) and will be rem
 ## Status
 The package is being revived and re-organized. Done: package hygiene and tests, own point/vector types and
 a `snake_case` API, consistent normals and Float32 support, and the flat geometry model with a navigator
-shared by CPU and GPU. Next: more solids (elliptical cone, paraboloid, hyperboloid, ...), and
+shared by CPU and GPU. Next: more solids (twisted solids, scaled solids, ...), and
 safety distances for boolean shapes.
 
 Known limitations:
-- Other GDML solids (`elcone`, `hype`, `paraboloid`, twisted solids, `scaledSolid`, ...) are not yet
+- Other GDML solids (twisted solids, `scaledSolid`, ...) are not yet
   supported; they are replaced by `NoShape` with a warning.
 - `Tessellated` shapes (also `ExtrudedSolid`, `GenericTrap`, `Tet`) loop over all their facets: fast for tens of facets, slow
   for the large meshes of CAD models (no acceleration structure yet). The twisted faces of `arb8` are

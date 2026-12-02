@@ -94,7 +94,7 @@ end
         <box name="WorldBox" x="wextent" y="wextent" z="wextent"/>
         <tube name="t1" z="tlen" rmax="10" deltaphi="customangle" aunit="rad"/>
         <torus name="tor" rmax="5" rtor="50"/>
-        <paraboloid name="et" rlo="10" rhi="15" dz="20"/>
+        <twistedbox name="et" PhiTwist="1" x="30" y="30" z="30"/>
         <union name="u1"><first ref="t1"/><second ref="et"/><position name="p" x="5"/></union>
         <subtraction name="s1"><first ref="et"/><second ref="t1"/></subtraction>
         <union name="u2"><first ref="et"/><second ref="t1"/></union>

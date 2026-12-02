@@ -93,10 +93,10 @@ The Geant4 solids and their status in Geom4hep (✅ supported, ❌ not yet suppo
 | `G4Tet` | ✅ [`Tet`](@ref) | `tet` | built as a [`Tessellated`](@ref) shape |
 | `G4GenericPolycone` | ✅ [`GenericPolycone`](@ref) | `genericPolycone` | built as a `Polycone` |
 | `G4EllipticalTube` | ✅ [`EllipticalTube`](@ref) | `eltube` | |
-| `G4EllipticalCone` | ❌ | `elcone` | |
+| `G4EllipticalCone` | ✅ [`EllipticalCone`](@ref) | `elcone` | |
 | `G4Ellipsoid` | ✅ [`Ellipsoid`](@ref) | `ellipsoid` | with z cuts |
-| `G4Paraboloid` | ❌ | `paraboloid` | |
-| `G4Hype` | ❌ | `hype` | |
+| `G4Paraboloid` | ✅ [`Paraboloid`](@ref) | `paraboloid` | |
+| `G4Hype` | ✅ [`Hype`](@ref) | `hype` | |
 | `G4TwistedBox`, `G4TwistedTrd`, `G4TwistedTrap`, `G4TwistedTubs` | ❌ | `twistedbox`, ... | |
 | `G4ScaledSolid` | ❌ | `scaledSolid` | |
 | `G4ReflectedSolid` | ❌ | `reflectedSolid` | |
@@ -114,6 +114,9 @@ Trap{T}(z, θ, ϕ, y1, x1, x2, α1, y2, x3, x4, α2)  # as G4Trap
 Sphere{T}(rmin, rmax, ϕ₀, Δϕ, θ₀, Δθ)
 EllipticalTube{T}(dx, dy, dz)                     # semi-axes and half length
 Ellipsoid{T}(ax, by, cz, zbottom, ztop)           # semi-axes and z cuts (0 and 0: no cut)
+EllipticalCone{T}(xsemi, ysemi, zheight, zcut)    # semi-axes (dimensionless), apex height, z cut
+Paraboloid{T}(dz, rlo, rhi)                       # half length, radii at -dz and +dz
+Hype{T}(rmin, rmax, inst, outst, dz)              # radii and stereo angles at z = 0, half length
 Torus{T}(rmin, rmax, rtor, ϕ₀, Δϕ)
 Polycone{T}(rmin, rmax, z, ϕ₀, Δϕ)                # vectors of radii at the z planes
 Polyhedra{T}(nsides, rmin, rmax, z, ϕ₀, Δϕ)       # radii to the sides (apothems)
