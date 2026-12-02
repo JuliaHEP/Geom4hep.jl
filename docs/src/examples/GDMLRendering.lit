@@ -4,7 +4,7 @@
 # GDML rendering examples of [Geant4.jl](https://juliahep.github.io/Geant4.jl/dev/examples/GDMLRendering/),
 # here with the drawing functions of Geom4hep and the OpenGL backend of Makie (`GLMakie`).
 #
-# - The volumes are colored by the dominant element of their material, and the volumes of gases
+# - The volumes are colored by the mean atomic number of their material (as in Geant4.jl), and the volumes of gases
 #   and vacuum (air, the envelopes of the subdetectors) are not drawn.
 # - `maxlevel` limits the depth of the hierarchy that is drawn. The calorimeters of LHCb have
 #   millions of placements (fibres, cells) deep in the hierarchy.

@@ -72,8 +72,9 @@ Draw a shape, volume hierarchy or BVH in a new figure. Requires a Makie backend 
 - `daughters=:` (volumes): the daughters of the volume that are drawn, given by their indices in
   `vol.daughters` (a range, a vector or a single index), e.g. `draw(lhcb; daughters=1:10)` draws
   the first 10 daughters of a world with hundreds of them, and their hierarchies;
-- `colorby=:material` (volumes, `:level` with `wireframe=true`): the color of the volumes is the
-  one of the dominant element of their material (largest mass fraction), and the volumes of
+- `colorby=:material` (volumes, `:level` with `wireframe=true`): the color of the volumes is given
+  by the mean atomic number of their material (electrons per atom, rounded), as in Geant4.jl
+  (e.g. iron in red, copper in blue, silicon in yellow, water in silver), and the volumes of
   materials lighter than 0.25 g/cm³ (gases, vacuum) are not drawn; materials with only a density
   are grey. With `colorby=:level`, all the volumes are drawn with grey levels by depth;
 - `clip=:none` (volumes): `:x`, `:y`, `:z`, `:xy`, `:xz`, `:yz` or `:xyz` cuts away the region of

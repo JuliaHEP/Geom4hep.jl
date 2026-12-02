@@ -2,6 +2,10 @@
 
 ## Unreleased
 - New features:
+    - `draw` of volumes: the color of a volume is given by the mean atomic number of its material
+      (electrons per atom, rounded), as in Geant4.jl, instead of its element with the largest mass
+      fraction. The pure elements keep their colors; e.g. water is now silver (Z ≈ 3.3) and PbWO₄
+      grey (Z ≈ 31).
     - `draw` and `draw!` of a volume: the keyword `daughters` selects the daughters that are drawn
       (a range, a vector or a single index), e.g. `draw(lhcb; daughters=1:10)` for a world with
       hundreds of daughters.

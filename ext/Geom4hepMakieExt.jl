@@ -13,7 +13,8 @@ using Makie
 const colors = [Makie.RGBf(g, g, g) for g in range(0.95f0, 0.05f0, length=16)]
 
 #---Colors of the materials------------------------------------------------------
-# Colors of the elements by Z (as in Geant4.jl); the other elements are grey
+# Colors by atomic number (as in Geant4.jl), for the mean atomic number of the material; the other
+# numbers are grey
 const element_colors = Dict{Int,Symbol}(
     3 => :silver, 4 => :slategray, 5 => :gray30, 6 => :gray30, 7 => :skyblue, 8 => :white,
     9 => :lightyellow, 10 => :orange, 11 => :silver, 12 => :silver, 13 => :silver, 14 => :yellow,
@@ -33,7 +34,8 @@ function volume_color(vol::Volume, level::Int, colorby::Symbol, wireframe::Bool)
     mat = vol.material
     mat.density < min_density && return nothing
     isempty(mat.elements) && return grey                       # only a density
-    Z = mat.elements[argmax(mat.massfractions)].Z              # the dominant element
+    # the mean atomic number: electrons per atom (as Geant4.jl)
+    Z = round(Int, Geom4hep.electron_density(mat) / sum(Geom4hep.atoms_per_volume(mat)))
     return Makie.to_color(get(element_colors, Z, :gray))
 end
 
