@@ -72,8 +72,9 @@ place_daughter!(world, Transformation3D{T}(0, 0, -30cm), group)
 length(world.daughters)
 
 # ## Drawing
-# `draw!` draws the volumes of the hierarchy with the color of the dominant element of their
-# material (iron in red, copper in blue, lead in light yellow and water, mostly oxygen, in white).
+# `draw!` draws the volumes of the hierarchy with a color given by the mean atomic number of their
+# material, as Geant4.jl (iron in red, copper in blue, lead in light yellow, and water, with 10
+# electrons for 3 atoms, in silver).
 # The world volume itself is not drawn, nor the volumes of gases (air). All the volumes are merged
 # into a single mesh before drawing, which is what makes large geometries fast to draw. The lead
 # bricks are inside the iron plates: a single transparent color (right) shows them.
