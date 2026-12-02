@@ -225,6 +225,8 @@
     @test distance_to_in(b1, Point3{T}(-30., 0., 0.), Vector3{T}( 1.,-0.,-0.)) ≈ 10
 
     @test distance_to_in(b1, pbigx, vxy) ≈ Inf
+    @test distance_to_in(b1, pzero, vx) == -1                        # inside: -1, as the other shapes
+    @test distance_to_in(b1, Point3{T}(20, 0, 0), vmx) == 0          # on the surface, moving in
     @test distance_to_in(b1, pbigmx, vxy) ≈ Inf
 
     pJohnXZ = Point3{T}(9., 0., 12.)
