@@ -108,11 +108,14 @@ function _convert_shape!(b::_ModelBuilder{T}, shape::_BooleanLike{T}) where T
     comps, prog = CSGComponent{T}[], Int32[]
     depth = _emit_csg!(b, comps, prog, shape, one(Transformation3D{T}))
     depth <= CSG_MAX_STACK || error("Boolean shape too complex: the CSG program needs a stack of $depth > $CSG_MAX_STACK")
-    # a chain of subtractions A - B₁ - B₂ - ...: the program 1 2 - 3 - ... n -
+    # a chain of subtractions A - B₁ - B₂ - ... (the program 1 2 - 3 - ... n -) or a union of components
+    # A ∪ B ∪ C ... (1 2 ∪ 3 ∪ ... n ∪, e.g. a MultiUnion, with a BVH over its components)
     n = length(comps)
-    subchain = n >= 2 && prog == Int32[1; reduce(vcat, ([k, CSG_SUBTRACTION] for k in 2:n))]
+    chainof(op) = n >= 2 && prog == Int32[1; reduce(vcat, ([k, op] for k in 2:n))]
+    kind = chainof(CSG_SUBTRACTION) ? CSG_SUBCHAIN : chainof(CSG_UNION) ? CSG_UNIONS : CSG_GENERIC
+    bvh = kind == CSG_UNIONS ? flatten_bvh!(b.bvhnodes, b.bvhindices, build_bvh([c.aabb for c in comps])) : Int32(0)
     csg = FlatCSG{T}(length(b.csg_components), n, length(b.csg_program), length(prog),
-                     _tol_aabb(shape, one(Transformation3D{T})), subchain ? CSG_SUBCHAIN : CSG_GENERIC)
+                     _tol_aabb(shape, one(Transformation3D{T})), kind, bvh)
     append!(b.csg_components, comps)
     append!(b.csg_program, prog)
     _store!(b, csg, 1)
@@ -153,31 +156,9 @@ function _add_volume!(b::_ModelBuilder{T}, vol::Volume{T}, depth::Int) where T
     return idx
 end
 
-# Flatten the (recursive) BVH of the daughters in depth-first order with escape indices: an internal
-# node is followed by its left subtree and then its right subtree; `skip` is the node to continue
-# with when the subtree is not visited (or after a leaf).
-function _add_bvh!(b::_ModelBuilder{T}, vol::Volume{T}, first::Int32) where T
-    root = Int32(length(b.bvhnodes) + 1)
-    PENDING = Int32(-1)        # escape index not yet known
-    function addnode!(node::BVH, skip::Int32)
-        if isempty(node.children)
-            push!(b.bvhnodes, BVHNode{T}(node.aabb, Int32(length(b.bvhindices) + 1), Int32(length(node.indices)), skip))
-            append!(b.bvhindices, (first + Int32(i) for i in node.indices))
-        else
-            push!(b.bvhnodes, BVHNode{T}(node.aabb, 0, 0, skip))
-            lstart = length(b.bvhnodes) + 1
-            addnode!(node.children[1], PENDING)
-            rstart = Int32(length(b.bvhnodes) + 1)
-            for k in lstart:length(b.bvhnodes)            # the left subtree escapes to the right one
-                n = b.bvhnodes[k]
-                n.skip == PENDING && (b.bvhnodes[k] = BVHNode{T}(n.aabb, n.first, n.count, rstart))
-            end
-            addnode!(node.children[2], skip)
-        end
-    end
-    addnode!(build_bvh(vol.daughters), Int32(0))
-    return root
-end
+# The BVH of the daughters, flattened into the arrays of the model (see FlatBVH.jl)
+_add_bvh!(b::_ModelBuilder{T}, vol::Volume{T}, first::Int32) where T =
+    flatten_bvh!(b.bvhnodes, b.bvhindices, build_bvh(vol.daughters), i -> first + Int32(i))
 
 """
     close_geometry(world::Volume; bvh_threshold=4, with_index=false)

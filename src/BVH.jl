@@ -12,7 +12,13 @@ struct BoxedVolumes{T<:AbstractFloat}
     indices::Vector{Int}
 end
 
-#---BoxedVoumes constructor using the lists f daughters----------------------------------------------
+#---BoxedVolumes constructors: from a list of bounding boxes, or of daughters--------------------------
+function BoxedVolumes(aabbs::AbstractVector{AABB{T}}) where T
+    min_ = [bb.min[i] for bb in aabbs, i in 1:3]'
+    max_ = [bb.max[i] for bb in aabbs, i in 1:3]'
+    BoxedVolumes{T}(min_, max_, 0.5 * (min_ + max_), collect(1:length(aabbs)))
+end
+
 function BoxedVolumes(pvols::Vector{PlacedVolume{T}}) where T
     min_ = [aabb.min[i] for aabb in (AABB(pvol) for pvol in  pvols), i in 1:3]'
     max_ = [aabb.max[i] for aabb in (AABB(pvol) for pvol in  pvols), i in 1:3]'
@@ -121,6 +127,36 @@ end
 _build_bvh(n::_Leaf, ::BVHParam) = n.data.indices
 _build_bvh(n::_Branch, bp::BVHParam) = BVH(AABB(n.data), [_build_bvh(c, bp) for c in _children(n, bp)]...)
 build_bvh(pvols::Vector{PlacedVolume{T}}, bp::BVHParam{T}) where T = _build_bvh(_Branch(BoxedVolumes(pvols)), bp)
+build_bvh(aabbs::AbstractVector{AABB{T}}, bp::BVHParam{T}=BVHParam{T}()) where T = _build_bvh(_Branch(BoxedVolumes(aabbs)), bp)
+
+"""
+    flatten_bvh!(nodes::Vector{BVHNode}, entries::Vector{Int32}, bvh::BVH, entry=identity) -> root
+
+Append the BVH to `nodes` and `entries` in the flat form of FlatBVH.jl (depth first, with escape
+indices); `entry(i)` is the value stored for the object `i` of the BVH. Returns the index of the root.
+"""
+function flatten_bvh!(nodes::Vector{BVHNode{T}}, entries::Vector{Int32}, bvh::BVH{T}, entry::F=identity) where {T,F}
+    root = Int32(length(nodes) + 1)
+    PENDING = Int32(-1)        # escape index not yet known
+    function addnode!(node::BVH, skip::Int32)
+        if isempty(node.children)
+            push!(nodes, BVHNode{T}(node.aabb, Int32(length(entries) + 1), Int32(length(node.indices)), skip))
+            append!(entries, (Int32(entry(i)) for i in node.indices))
+        else
+            push!(nodes, BVHNode{T}(node.aabb, 0, 0, skip))
+            lstart = length(nodes) + 1
+            addnode!(node.children[1], PENDING)
+            rstart = Int32(length(nodes) + 1)
+            for k in lstart:length(nodes)                  # the left subtree escapes to the right one
+                n = nodes[k]
+                n.skip == PENDING && (nodes[k] = BVHNode{T}(n.aabb, n.first, n.count, rstart))
+            end
+            addnode!(node.children[2], skip)
+        end
+    end
+    addnode!(bvh, Int32(0))
+    return root
+end
 build_bvh(pvols::Vector{PlacedVolume{T}}) where T = build_bvh(pvols, BVHParam{T}())
 
 reset_bvh(bvh::BVH, vertices, faces) = nothing

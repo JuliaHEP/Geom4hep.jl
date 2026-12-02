@@ -1,3 +1,4 @@
+using Rotations: RotXYZ
 using Random
 
 @testset "MultiUnion{$T}" for T in (Float64, Float32)
@@ -53,6 +54,34 @@ using Random
         @test inside(m, P(3, 0, 0)) == kInside
         @test inside(m, P(1.5, 0, 0)) == kOutside
         @test capacity(m) ≈ 16 rtol = 1e-3
+    end
+
+    @testset "BVH over the components" begin
+        # many components: the functions through the BVH against loops over all the components
+        rng = MersenneTwister(4)
+        m = MultiUnion{T}()
+        for i in 1:200
+            pos = (rand(rng, T, 3) .* 100 .- 50)
+            add_component!(m, Box{T}((1 .+ 3 .* rand(rng, T, 3))...), Transformation3D{T}(pos..., RotXYZ{T}((rand(rng, T, 3) .* T(π))...)))
+        end
+        @test length(m.bvhnodes) > 1 && sort(m.bvhentries) == 1:200
+        brute_inside(p) = (ps = [inside(m.shapes[i], m.transformations[i] * p) for i in 1:200];
+                           any(==(kInside), ps) ? kInside : any(==(kSurface), ps) ? kSurface : kOutside)
+        brute_dti(p, d) = minimum(distance_to_in(m.shapes[i], m.transformations[i] * p, m.transformations[i] * d) for i in 1:200)
+        nbad = 0
+        for _ in 1:2000
+            p = P((rand(rng, T, 3) .* 120 .- 60)...)
+            d = Vector3{T}(normalize(randn(rng, 3))...)
+            pos = inside(m, p)
+            nbad += pos != brute_inside(p) && !(pos == kInside && brute_inside(p) == kSurface)   # touching components
+            pos == kOutside && (nbad += !isapprox(distance_to_in(m, p, d), brute_dti(p, d); atol=push_tolerance(T)))  # not bitwise (coverage)
+            s = safety_to_in(m, p)                                    # a lower bound, positive outside
+            pos == kOutside && (nbad += !(0 < s <= brute_dti(p, d) + tolerance(T)))
+            pos == kInside && (nbad += !(0 <= safety_to_out(m, p) <= distance_to_out(m, p, d) + tolerance(T)))
+        end
+        @test nbad == 0
+        e = MultiUnion{T}()                                           # empty: no BVH
+        @test inside(e, P(0, 0, 0)) == kOutside && distance_to_in(e, P(0, 0, 0), Vector3{T}(1, 0, 0)) == Inf
     end
 end
 

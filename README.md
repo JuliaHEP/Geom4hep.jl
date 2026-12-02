@@ -41,7 +41,7 @@ The solids of Geant4 and their status in Geom4hep (✅ supported, ❌ not yet su
 | `G4Polycone` | ✅ `Polycone`, `GenericPolycone` | `polycone`, `genericPolycone` | the (r, z) corners form is converted to z planes: a single interval of r at each z |
 | `G4Polyhedra` | ✅ `Polyhedra`, `GenericPolyhedra` | `polyhedra`, `genericPolyhedra` | the same for the (r, z) corners form |
 | `G4UnionSolid`, `G4SubtractionSolid`, `G4IntersectionSolid` | ✅ `BooleanUnion`, `BooleanSubtraction`, `BooleanIntersection` | `union`, `subtraction`, `intersection` | safeties are conservative (0) in the flat model |
-| `G4MultiUnion` | ✅ `MultiUnion` | ❌ `multiUnion` | no acceleration structure over the components |
+| `G4MultiUnion` | ✅ `MultiUnion` | `multiUnion` | a BVH over the components (also in the flat model) |
 | `G4Para` | ✅ `Para` | `para` | built as a `Trap` |
 | `G4GenericTrap` | ✅ `GenericTrap` | `arb8` | built as a `Tessellated` shape; twisted faces approximated by slices (exact volume) |
 | `G4ExtrudedSolid` | ✅ `ExtrudedSolid` | `xtru` | built as a `Tessellated` shape (exact) |
