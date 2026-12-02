@@ -184,3 +184,40 @@ end
     @test inside(vols["Slot"].volume.shape, t * Point3{T}(80cos(π / 6), -80sin(π / 6), 200)) == Geom4hep.kInside
     @test inside(vols["Slot"].volume.shape, t * Point3{T}(80cos(π / 6), 80sin(π / 6), 200)) == Geom4hep.kOutside
 end
+
+@testset "GDML multiUnion{$T}" for T in (Float64, Float32)
+    # nodes placed as the second solid of a boolean (G4Transform3D(R, position)): a slot rotated by 30°
+    # about z runs along (cos 30°, sin 30°)
+    file = tempname() * ".gdml"
+    write(file, """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <gdml>
+      <define><position name="shift" x="100"/><rotation name="r30" z="30" unit="deg"/></define>
+      <materials><material name="Water" Z="1"><D value="1"/><atom value="1"/></material></materials>
+      <solids>
+        <box name="WorldBox" x="1000" y="1000" z="1000"/>
+        <box name="cube" x="20" y="20" z="20"/>
+        <box name="slot" x="200" y="10" z="40"/>
+        <multiUnion name="mu">
+          <multiUnionNode name="n1"><solid ref="cube"/><positionref ref="shift"/></multiUnionNode>
+          <multiUnionNode name="n2"><solid ref="slot"/><rotationref ref="r30"/></multiUnionNode>
+        </multiUnion>
+      </solids>
+      <structure>
+        <volume name="MU"><materialref ref="Water"/><solidref ref="mu"/></volume>
+        <volume name="World"><materialref ref="Water"/><solidref ref="WorldBox"/><physvol><volumeref ref="MU"/></physvol></volume>
+      </structure>
+      <setup name="Default" version="1.0"><world ref="World"/></setup>
+    </gdml>
+    """)
+    w = @test_logs read_gdml(file, T)
+    rm(file)
+    mu = w.daughters[1].volume.shape
+    @test mu isa MultiUnion{T} && ncomponents(mu) == 2
+    @test inside(mu, Point3{T}(100, 0, 0)) == Geom4hep.kInside                       # the cube, shifted
+    @test inside(mu, Point3{T}(40, 40tan(π / 6), 0)) == Geom4hep.kInside              # along the slot
+    @test inside(mu, Point3{T}(40, -40tan(π / 6), 0)) == Geom4hep.kOutside
+    m = close_geometry(w)
+    s = locate(m, Point3{T}(40, 40tan(π / 6), 0))
+    @test s.volume == 2                                                                 # in the multiUnion volume
+end

@@ -113,6 +113,56 @@ end
         @test nin > 2000 && nout > 1000                              # entries and exits were tested
     end
 
+    @testset "unions of components" begin
+        # MultiUnions and chains of unions in the flat model: the kind, the BVH, the agreement with the
+        # generic algorithm (the previous one), and the safeties of unions and chains of subtractions
+        rng = MersenneTwister(6)
+        mus = map(1:3) do _
+            mu = MultiUnion{T}()
+            for i in 1:30
+                pos = rand(rng, T, 3) .* 40 .- 20
+                sh = rand(rng, Bool) ? Box{T}((1 .+ 4 .* rand(rng, T, 3))...) : Tube{T}(0, 2 + 3rand(rng), 2 + 4rand(rng), 0, 2π)
+                add_component!(mu, sh, Transformation3D{T}(pos..., RotXYZ{T}((rand(rng, T, 3) .* T(π))...)))
+            end
+            mu
+        end
+        U(a, b, t) = BooleanUnion(a, b, t)
+        chainu = U(U(Box{T}(5, 5, 5), Tube{T}(0, 3, 10, 0, 2π), tr(4, 0, 0)), Sphere{T}(0, 4), tr(-5, 0, 3))
+        sub = BooleanSubtraction(BooleanSubtraction(Box{T}(10, 10, 10), Tube{T}(0, 3, 20, 0, 2π), tr(3, 0, 0)), Box{T}(2, 20, 2), tr(-4, 0, 0))
+        shapes = [mus; chainu; sub]
+        world = Volume{T}("world", Box{T}(2000, 2000, 2000), mat)
+        foreach(s -> place_daughter!(world, tr(0, 0, 0), Volume{T}("s", s, mat)), shapes)
+        m = close_geometry(world)
+        csgs = m.shapes[findfirst(==(Geom4hep.FlatCSG{T}), eltype.(m.shapes))]
+        @test [c.kind for c in csgs] == [fill(Geom4hep.CSG_UNIONS, 4); Geom4hep.CSG_SUBCHAIN]
+        @test all(c -> (c.bvh > 0) == (c.kind == Geom4hep.CSG_UNIONS), csgs)
+        generic(c) = typeof(c)(c.model, Geom4hep.FlatCSG{T}(c.csg.first_comp, c.csg.ncomp, c.csg.first_op, c.csg.nops,
+                                                             c.csg.aabb, Geom4hep.CSG_GENERIC, Int32(0)))
+        close(a, b) = (isinf(a) && isinf(b)) || (a < 0 && b < 0) || isapprox(a, b; atol=10push_tolerance(T), rtol=1e-4)
+        nbad = nsafety = 0
+        for (k, s) in enumerate(shapes), _ in 1:1500
+            c = Geom4hep.shape_call(identity, m, m.volumes[k+1].shape)
+            g = generic(c)
+            lo, hi = extent(s)
+            p = Point3{T}(lo .- 2 .+ (hi .- lo .+ 4) .* rand(rng, T, 3))
+            d = Vector3{T}(normalize(randn(rng, 3))...)
+            pos = inside(c, p)
+            nbad += pos != inside(g, p)
+            nbad += !close(distance_to_in(c, p, d), distance_to_in(g, p, d))
+            pos == kInside && (nbad += !close(distance_to_out(c, p, d), distance_to_out(g, p, d)))
+            # safeties: lower bounds of the distances, negative on the wrong side
+            if pos == kOutside
+                si = safety_to_in(c, p)
+                nsafety += !(si > 0 && all(_ -> (e = Vector3{T}(normalize(randn(rng, 3))...); distance_to_in(g, p, e) >= si - 10tolerance(T)), 1:5))
+            elseif pos == kInside
+                so = safety_to_out(c, p)
+                nsafety += !(safety_to_in(c, p) < 0 && so >= 0 && all(_ -> (e = Vector3{T}(normalize(randn(rng, 3))...); distance_to_out(g, p, e) >= so - 10tolerance(T)), 1:5))
+            end
+        end
+        @test nbad == 0
+        @test nsafety == 0
+    end
+
     @testset "GDML models" begin
         for f in ("boxes.gdml", "polycones.gdml", "polyhedra.gdml", "torus.gdml", "cuttubes.gdml", "booleans.gdml")
             world = read_gdml(joinpath(@__DIR__, "..", "examples", f), T)

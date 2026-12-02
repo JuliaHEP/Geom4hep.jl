@@ -39,12 +39,7 @@ struct FlatMaterial{T<:AbstractFloat}
 end
 
 "Node of a BVH stored in depth-first order with escape indices (stackless traversal)."
-struct BVHNode{T<:AbstractFloat}
-    aabb::AABB{T}
-    first::Int32     # leaf: first entry in `bvhindices` (0 for internal nodes)
-    count::Int32     # leaf: number of entries
-    skip::Int32      # next node when the subtree is not visited (0 = end of traversal)
-end
+# BVHNode: see FlatBVH.jl
 
 #---Flat representations of shapes that have components----------------------------------------------
 struct FlatPolycone{T<:AbstractFloat}
@@ -85,6 +80,7 @@ const CSG_INTERSECTION = Int32(-3)
 # Kinds of CSG programs with fast paths
 const CSG_GENERIC  = Int32(0)
 const CSG_SUBCHAIN = Int32(1)
+const CSG_UNIONS   = Int32(2)
 
 "Boolean shape as a postfix program over `ncomp` components (stored in shared arrays of the model)."
 struct FlatCSG{T<:AbstractFloat}
@@ -93,7 +89,10 @@ struct FlatCSG{T<:AbstractFloat}
     first_op::Int32      # offset in `csg_program`
     nops::Int32
     aabb::AABB{T}        # extent of the boolean shape (with tolerance)
-    kind::Int32          # CSG_GENERIC, or CSG_SUBCHAIN: A - B₁ - B₂ - ... (program 1 2 - 3 - ...)
+    kind::Int32          # CSG_GENERIC, CSG_SUBCHAIN: A - B₁ - B₂ - ... (program 1 2 - 3 - ...), or
+                         # CSG_UNIONS: A ∪ B ∪ C ... (program 1 2 ∪ 3 ∪ ..., e.g. a MultiUnion)
+    bvh::Int32           # CSG_UNIONS: root of the BVH over the components in `bvhnodes` (entries: 1-based
+                         # component indices in `bvhindices`), else 0
 end
 
 "Shape that is never inside and never hit (replaces unsupported shapes)."

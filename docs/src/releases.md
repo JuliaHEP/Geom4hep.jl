@@ -2,6 +2,8 @@
 
 ## Unreleased
 - New features:
+    - GDML `multiUnion` (G4MultiUnion) is read as a `MultiUnion`: the nodes are placed as the second
+      solid of a boolean (`G4Transform3D(R, position)`).
     - `vecgeom_suite`: the setups of the VecGeom benchmark programs for the new shapes: Para
       (Parallelepiped), EllipticalTube, Ellipsoid, EllipticalCone, Paraboloid, Hype, Tet, GenTrap
       (types 0, 1 and 2), Extruded and Tessellated (the tessellated sphere with 10 × 10 cells,
@@ -45,6 +47,13 @@
       `<constant>`, `<variable>`, `<quantity>` and `<expression>` of `<define>`, the units, `pi`,
       the arithmetic operators and the math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`).
 - Performance:
+    - `MultiUnion`: a bounding volume hierarchy (BVH) over the components, used by all the
+      functions (`distance_to_in` visits the nearer boxes first), as in VecGeom: in the VecGeom
+      benchmark (100 boxes) `inside` 148 → 60 ns, `distance_to_in` 695 → 392 ns, `distance_to_out`
+      993 → 302 ns, `safety_to_in` 382 → 249 ns, `safety_to_out` 380 → 156 ns. In the flat model the
+      unions of components (MultiUnions and chains of unions) have their own BVH and fast paths:
+      `inside` 422 → 47 ns, `distance_to_in` 2110 → 627 ns, `distance_to_out` 6371 → 316 ns. The flat
+      BVH (FlatBVH.jl) is shared with the daughters of the volumes.
     - `distance_to_in` of `Box` (13.3 → 9 ns in the VecGeom benchmark, VecGeom 8.0 ns) and `Trd`
       (41 → 26.5 ns, VecGeom 31 ns), with the same results. Box: the slab interval and the checks by
       face in one pass. Trd: the early exit of VecGeom (beyond the z planes and moving away), a
@@ -63,6 +72,8 @@
       first of the exit from A and the entries into the Bᵢ (as for two components before). The
       navigation of tracks in LHCb is 20% faster.
 - Fixes:
+    - Boolean shapes of the flat model: `safety_to_in` and `safety_to_out` were 0 (a valid but useless
+      bound); they are now computed for the unions of components and the chains of subtractions.
     - `distance_to_in` of `Box` returns -1 for a point inside, as the other shapes (it returned `Inf`).
     - `distance_to_in` of `Sphere` returns -1 for a point inside, as the other shapes (it returned
       `Inf`). For balls and shells: a point on the surface moving outwards gets no entry (it got a

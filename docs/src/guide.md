@@ -85,7 +85,7 @@ The Geant4 solids and their status in Geom4hep (✅ supported, ❌ not yet suppo
 | `G4Polycone` | ✅ [`Polycone`](@ref), [`GenericPolycone`](@ref) | `polycone`, `genericPolycone` | the (r, z) corners form is converted to z planes: a single interval of r at each z |
 | `G4Polyhedra` | ✅ [`Polyhedra`](@ref), [`GenericPolyhedra`](@ref) | `polyhedra`, `genericPolyhedra` | the same for the (r, z) corners form |
 | `G4UnionSolid`, `G4SubtractionSolid`, `G4IntersectionSolid` | ✅ [`BooleanUnion`](@ref), [`BooleanSubtraction`](@ref), [`BooleanIntersection`](@ref) | `union`, `subtraction`, `intersection` | safeties are conservative (0) in the flat model |
-| `G4MultiUnion` | ✅ [`MultiUnion`](@ref) | ❌ `multiUnion` | no acceleration structure over the components |
+| `G4MultiUnion` | ✅ [`MultiUnion`](@ref) | `multiUnion` | a BVH over the components (also in the flat model) |
 | `G4Para` | ✅ [`Para`](@ref) | `para` | built as a `Trap` |
 | `G4GenericTrap` | ✅ [`GenericTrap`](@ref) | `arb8` | built as a [`Tessellated`](@ref) shape; twisted faces approximated by slices (exact volume) |
 | `G4ExtrudedSolid` | ✅ [`ExtrudedSolid`](@ref) | `xtru` | built as a [`Tessellated`](@ref) shape (exact) |
@@ -167,7 +167,8 @@ s1 = BooleanSubtraction(box, hole)                                        # a bo
 s2 = BooleanUnion(s1, Sphere{T}(0, 5), Transformation3D{T}(0, 0, 10))     # and a dome on top
 ```
 
-A [`MultiUnion`](@ref) is the union of any number of placed shapes:
+A [`MultiUnion`](@ref) is the union of any number of placed shapes (as G4MultiUnion, GDML
+`multiUnion`), with a bounding volume hierarchy over the components:
 
 ```julia
 mu = MultiUnion{T}()

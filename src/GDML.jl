@@ -466,6 +466,26 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                 elseif elemname == "intersection"
                     solids[attrs["name"]] = BooleanIntersection(first, second, transformation)
                 end
+            elseif elemname == "multiUnion"          # as G4MultiUnion: nodes with a solid and its placement
+                shapes, transformations = Any[], Transformation3D{T}[]
+                for cc in child_nodes(e)
+                    (is_elementnode(cc) && name(cc) == "multiUnionNode") || continue
+                    node = XMLElement(cc)
+                    solid = nothing
+                    for ccc in child_nodes(node)
+                        is_elementnode(ccc) && name(ccc) == "solid" &&
+                            (solid = _get_solid(solids, attributes_dict(XMLElement(ccc))["ref"], attrs["name"]))
+                    end
+                    # the transformation of a node is G4Transform3D(R, position), as for the second
+                    # solid of a boolean (see read_transformation)
+                    if solid === nothing || solid isa NoShape
+                        nbroken += 1
+                    else
+                        push!(shapes, solid)
+                        push!(transformations, read_transformation(dicts, node; boolean=true))
+                    end
+                end
+                solids[attrs["name"]] = isempty(shapes) ? NoShape{T}() : MultiUnion{T}(shapes, transformations)
             elseif elemname == "loop"
                 @warn "GDML: <loop> is not supported; ignored" maxlog=1
             else
@@ -481,7 +501,7 @@ end
 
 function _get_solid(solids::Dict, ref::AbstractString, owner::AbstractString)
     haskey(solids, ref) && return solids[ref]
-    @warn "GDML: solid \"$ref\" referenced by boolean \"$owner\" is not defined; ignoring this operand"
+    @warn "GDML: solid \"$ref\" referenced by boolean or multiUnion \"$owner\" is not defined; ignoring this operand"
     return nothing
 end
 
