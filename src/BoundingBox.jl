@@ -25,8 +25,9 @@ function intersect(bb::AABB{T}, point::Point3{T}, dir::Vector3{T}, rcp_dir::Vect
     (distance >= distout  || distout <= tolerance(T) / 2 ) ? false : true
 end
 
-function inside(b::AABB{T}, point::Point3{T}) where {T}
-    all(b.min .<= point) && all(b.max .>= point)
+@inline function inside(b::AABB{T}, point::Point3{T}) where {T}
+    (b.min[1] <= point[1]) & (b.min[2] <= point[2]) & (b.min[3] <= point[3]) &
+    (point[1] <= b.max[1]) & (point[2] <= b.max[2]) & (point[3] <= b.max[3])
 end
 
 #---Fast Axial Aligned Bounded Box Ray intersection routine.  Returns both distances to the intesections

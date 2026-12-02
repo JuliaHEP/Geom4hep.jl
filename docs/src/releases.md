@@ -1,6 +1,12 @@
 # Release Notes
 
 ## Unreleased
+- Breaking changes:
+    - The tree-based navigators are removed (`TrivialNavigator`, `BVHNavigator`, `NavigatorState`,
+      `compute_step!`, `locate_global_point!`, `is_in_volume`, `current_volume`, ...): they could
+      miss the boundaries of non-convex mother volumes. The navigator is the one of the flat model:
+      `model = close_geometry(world)`, `locate(model, point)` and `compute_step(model, state, point,
+      dir, step_limit)`, on CPUs and GPUs.
 - New features:
     - GDML `multiUnion` (G4MultiUnion) is read as a `MultiUnion`: the nodes are placed as the second
       solid of a boolean (`G4Transform3D(R, position)`).
@@ -47,6 +53,12 @@
       `<constant>`, `<variable>`, `<quantity>` and `<expression>` of `<define>`, the units, `pi`,
       the arithmetic operators and the math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`).
 - Performance:
+    - Navigator (`compute_step`): the daughters are visited only if their bounding box is entered
+      before the current step (first the distance to leave the current volume), in the BVH and in
+      the linear scans, with the same results; the transformations of the hierarchy are composed
+      without multiplying their identity parts; a branchless test of a point in a box. Tracks from
+      the interaction point: LHCb 2.2× faster (Float64 8.96 → 4.0 s, Float32 9.5 → 4.3 s for 10000
+      tracks), CMS 1.35× (4.19 → 3.1 s).
     - `MultiUnion`: a bounding volume hierarchy (BVH) over the components, used by all the
       functions (`distance_to_in` visits the nearer boxes first), as in VecGeom: in the VecGeom
       benchmark (100 boxes) `inside` 148 → 60 ns, `distance_to_in` 695 → 392 ns, `distance_to_out`

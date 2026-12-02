@@ -79,9 +79,6 @@ u, v, image, nsteps = xray(model, 3, 1000)                          # CPU (Julia
 using Metal; u, v, image, nsteps = xray(model, 3, 1000; backend=MetalBackend())   # Apple GPU
 ```
 
-The older tree-based navigators (`TrivialNavigator`, `BVHNavigator`) are still available but have known
-problems (they can miss boundaries of non-convex mother volumes) and will be removed.
-
 ## Status
 The package is being revived and re-organized. Done: package hygiene and tests, own point/vector types and
 a `snake_case` API, consistent normals and Float32 support, and the flat geometry model with a navigator

@@ -20,6 +20,8 @@ struct Transformation3D{T<:AbstractFloat}
     has_rot::Bool
     has_trans::Bool
     Transformation3D{T}(rot::RotMatrix3{T}, trans::Vector3{T}) where T = new(rot, trans, !isone(rot), !iszero(trans))
+    # with the flags given (a flag can be true for an identity part: the results are the same)
+    Transformation3D{T}(rot::RotMatrix3{T}, trans::Vector3{T}, has_rot::Bool, has_trans::Bool) where T = new(rot, trans, has_rot, has_trans)
 end
 
 Transformation3D() = Transformation3D{Float64}()
@@ -60,8 +62,13 @@ function transform(v, p::Point3{T}, d::Vector3{T}) where T<:AbstractFloat
 end
 
 # Compose
-Base.:*(t1::Transformation3D{T}, t2::Transformation3D{T}) where T<:AbstractFloat = 
-    Transformation3D{T}(t1.rotation * t2.rotation, (t1.translation' * t2.rotation)' + t2.translation)
+# (most placements are translations: the parts that are identities are not multiplied, which gives the
+# same results, as multiplying by an exact identity is exact)
+@inline function Base.:*(t1::Transformation3D{T}, t2::Transformation3D{T}) where T<:AbstractFloat
+    rot = t1.has_rot ? (t2.has_rot ? t1.rotation * t2.rotation : t1.rotation) : t2.rotation
+    tra = t1.has_trans ? (t2.has_rot ? (t1.translation' * t2.rotation)' : t1.translation) + t2.translation : t2.translation
+    Transformation3D{T}(rot, tra, t1.has_rot | t2.has_rot, t1.has_trans | t2.has_trans)
+end
 Base.inv(t::Transformation3D{T}) where T<:AbstractFloat = Transformation3D{T}(t.rotation', - t.rotation * t.translation)
 Base.isapprox(t1::Transformation3D{T}, t2::Transformation3D{T}; atol::Real=0, rtol::Real=atol>0 ? 0 : √eps, nans::Bool=false) where T<:AbstractFloat =
     isapprox(t1.rotation, t2.rotation; atol=atol, rtol=rtol, nans=nans) && isapprox(t1.translation, t2.translation; atol=atol, rtol=rtol, nans=nans)

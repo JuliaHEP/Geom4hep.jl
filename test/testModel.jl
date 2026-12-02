@@ -332,26 +332,50 @@ end
     @test nbad == 0
 end
 
+# Reference step without the model: the deepest volume of the tree containing the point (pushed along
+# the ray), and the smallest of the distance to leave it and the distances to its daughters
+function reference_step(world::Volume{T}, point, dir, push) where T
+    vol, tolocal = world, one(Transformation3D{T})
+    q = point + push * dir
+    inside(world.shape, q) == kInside || return nothing
+    while true
+        next = findfirst(d -> inside(d.volume.shape, d.transformation * (tolocal * q)) == kInside, vol.daughters)
+        next === nothing && break
+        tolocal = vol.daughters[next].transformation * tolocal
+        vol = vol.daughters[next].volume
+    end
+    lp, ld = tolocal * point, tolocal * dir
+    step = distance_to_out(vol.shape, lp, ld)
+    for d in vol.daughters
+        t = distance_to_in(d.volume.shape, d.transformation * lp, d.transformation * ld)
+        t >= 0 && t < step && (step = t)
+    end
+    return step, vol
+end
+
 @testset "Navigator agreement (GDML, flat model)" begin
     T = Float64
     world = read_gdml(joinpath(@__DIR__, "..", "examples", "boxes.gdml"), T)
-    m = close_geometry(world)
-    old = NavigatorState{T}(world, TrivialNavigator(world))
+    m, index = close_geometry(world; with_index=true)
     lo, hi = extent(world.shape)
     rng = MersenneTwister(1234)
+    nsteps = nbad = 0
     for _ in 1:200
         p0 = Point3{T}(lo .+ (hi .- lo) .* (T(0.1) .+ T(0.8) .* rand(rng, T, 3)))
         d  = Vector3{T}(normalize(randn(rng, T, 3)))
-        s = locate(m, p0); locate_global_point!(old, p0)
-        pa, pb = p0, p0
+        s = locate(m, p0)
+        p = p0
         while in_world(s)
-            a, s = compute_step(m, s, pa, d, T(1e10))
-            b = compute_step!(old, pb, d, T(1e10))
-            @test a ≈ b
-            pa += a * d; pb += b * d
+            ref = reference_step(world, p, d, 2push_tolerance(T))
+            ref === nothing && break
+            vol = index.volumes[s.volume]
+            a, s = compute_step(m, s, p, d, T(1e10))
+            nbad += !(vol === ref[2] && isapprox(a, ref[1]; atol=10push_tolerance(T)))
+            p += a * d; nsteps += 1
         end
-        @test !is_in_volume(old)
     end
+    @test nbad == 0
+    @test nsteps > 200
 end
 
 @testset "Navigation robustness (cms2018)" begin
