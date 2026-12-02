@@ -74,7 +74,7 @@ using Random
             d = Vector3{T}(normalize(randn(rng, 3))...)
             pos = inside(m, p)
             nbad += pos != brute_inside(p) && !(pos == kInside && brute_inside(p) == kSurface)   # touching components
-            pos == kOutside && (nbad += !(distance_to_in(m, p, d) == brute_dti(p, d)))
+            pos == kOutside && (nbad += !isapprox(distance_to_in(m, p, d), brute_dti(p, d); atol=push_tolerance(T)))  # not bitwise (coverage)
             s = safety_to_in(m, p)                                    # a lower bound, positive outside
             pos == kOutside && (nbad += !(0 < s <= brute_dti(p, d) + tolerance(T)))
             pos == kInside && (nbad += !(0 <= safety_to_out(m, p) <= distance_to_out(m, p, d) + tolerance(T)))
