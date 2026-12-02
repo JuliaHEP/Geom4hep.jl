@@ -44,7 +44,13 @@
     - GDML: the numeric attributes can be expressions, evaluated as in Geant4 with the
       `<constant>`, `<variable>`, `<quantity>` and `<expression>` of `<define>`, the units, `pi`,
       the arithmetic operators and the math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`).
+- Performance:
+    - `distance_to_in` of `Box` (13.3 → 9 ns in the VecGeom benchmark, VecGeom 8.0 ns) and `Trd`
+      (41 → 26.5 ns, VecGeom 31 ns), with the same results. Box: the slab interval and the checks by
+      face in one pass. Trd: the early exit of VecGeom (beyond the z planes and moving away), a
+      return at the first face entered, and the face intersections inlined (specialized).
 - Fixes:
+    - `distance_to_in` of `Box` returns -1 for a point inside, as the other shapes (it returned `Inf`).
     - GDML: the rotation of the second solid of a boolean was inverted. As in Geant4, it is the
       rotation of the solid (`G4Transform3D(R, position)`), while the one of a `physvol` is its
       inverse (`G4Transform3D(R.inverse(), position)`); they were read in the same way. All the
