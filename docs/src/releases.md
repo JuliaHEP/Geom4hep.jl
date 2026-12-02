@@ -5,6 +5,15 @@
     - `draw` and `draw!` of a volume: the keyword `daughters` selects the daughters that are drawn
       (a range, a vector or a single index), e.g. `draw(lhcb; daughters=1:10)` for a world with
       hundreds of daughters.
+    - `EllipticalCone` (G4EllipticalCone, GDML `elcone`), `Paraboloid` (G4Paraboloid, GDML
+      `paraboloid`) and `Hype` (G4Hype, GDML `hype`): solids bounded by quadric surfaces and z
+      planes, also in the flat model (GPU). The distances are computed in the same way for the
+      three, from the crossings of the quadrics (with the direction of the crossing, which handles
+      the apex of the cone and the inner cone of a hyperboloid); the volumes, surfaces and safeties
+      are those of Geant4, with the edge regions of the safety of `Hype` corrected, and a better
+      `safety_to_out` for the paraboloid with a tip. As in Geant4, the stereo angles of `Hype` can
+      be any angle (only their tangent squared matters). All the `elcone`, `paraboloid` and `hype`
+      solids of the GDML files of Geant4 and VecGeom are read.
     - `GenericPolycone` (G4GenericPolycone, GDML `genericPolycone`) and `GenericPolyhedra` (G4Polyhedra
       with (r, z) corners, GDML `genericPolyhedra`): polycones and polyhedra given by the corners of
       their (r, z) profile, converted to z planes (with steps): `Polycone` and `Polyhedra` shapes. The
