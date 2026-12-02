@@ -177,4 +177,15 @@
     tdir = normalize(Vector3{T}(-0.76165597579890043, 0.64364445891356026, -0.074515708658524193))
     #@test distance_to_in(trd3, Point3{T}( 0.15000000000000185, -22.048743592955137, 2.4268539333219472), tdir) ≈ 0
       
+    # the tolerance band of the faces, along their normals (also for the inclined ones)
+    t1 = Trd{T}(25, 25, 195, 455, 99)
+    tol = Geom4hep.tolerance(T)
+    @test inside(t1, Point3{T}(-25 + tol/4, 17, -1)) == Geom4hep.kSurface
+    @test inside(t1, Point3{T}(-25 + tol, 17, -1)) == Geom4hep.kInside
+    @test inside(t1, Point3{T}(-25 - tol, 17, -1)) == Geom4hep.kOutside
+    t2 = Trd{T}(3, 4, 5, 6, 7)
+    hx, c = T(3.5 + 0.5 * 3 / 7), T(1 / sqrt(1 + (0.5/7)^2))
+    @test inside(t2, Point3{T}(hx + (tol/4) / c, 0, 3)) == Geom4hep.kSurface
+    @test inside(t2, Point3{T}(hx - tol / c, 0, 3)) == Geom4hep.kInside
+    @test inside(t2, Point3{T}(hx + tol / c, 0, 3)) == Geom4hep.kOutside
 end

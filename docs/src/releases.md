@@ -56,12 +56,23 @@
       surface, the search for the exit (only needed to reject grazing rays) is skipped when the
       curvature bound of the marching shows that the ray stays inside longer than the tolerance;
       same results.
+    - Boolean shapes of the flat model (the navigation): the chains of subtractions A - B₁ - B₂ - ...
+      (almost all the booleans of LHCb and most of CMS) have fast paths. `distance_to_in` steps from
+      lower bounds of the entry (the entry into A, the exits of the Bᵢ containing the probe point)
+      instead of all the boundaries of the components (1.2-2× faster), and `distance_to_out` is the
+      first of the exit from A and the entries into the Bᵢ (as for two components before). The
+      navigation of tracks in LHCb is 20% faster.
 - Fixes:
     - `distance_to_in` of `Box` returns -1 for a point inside, as the other shapes (it returned `Inf`).
     - `distance_to_in` of `Sphere` returns -1 for a point inside, as the other shapes (it returned
       `Inf`). For balls and shells: a point on the surface moving outwards gets no entry (it got a
       negative distance), and in single precision a large shell is entered through its outer
       sphere (the entry could be missed, and the exit of the hole returned).
+    - `inside` of `Trd`: the tolerance band of the faces was not measured along their normals (it was
+      narrower by a factor of about 2z for the faces along z), so points within the tolerance of a face
+      could be inside, while `distance_to_out` from them was 0.
+    - Boolean shapes of the flat model: `distance_to_in` from a point on a boundary inside the shape
+      (e.g. on the exit surface of a subtracted solid) found no entry.
     - GDML: the rotation of the second solid of a boolean was inverted. As in Geant4, it is the
       rotation of the solid (`G4Transform3D(R, position)`), while the one of a `physvol` is its
       inverse (`G4Transform3D(R.inverse(), position)`); they were read in the same way. All the

@@ -6,6 +6,9 @@
 #   - distances: step from one component boundary to the next along the ray, and evaluate the program
 #     at a point slightly beyond each boundary
 #   - normal: normal of a component on whose surface the point is, checked by probing both sides
+#   Chains of subtractions A - B₁ - B₂ - ... (most of the boolean shapes of detectors) have fast paths:
+#   the distances step from lower bounds of the boundaries of the shape instead of all the boundaries
+#   of the components.
 #   Each primitive function is called from a few places only, so the size of the generated code does
 #   not depend on the nesting of the boolean shapes.
 
@@ -31,24 +34,25 @@ const CSG_MAX_STACK = 32       # 2 bits per entry in a UInt64
     end
 end
 
-#---Fast path for subtractions and intersections of two components (A - B, A ∩ B)--------------------
+#---Fast paths: exits from chains of subtractions (A - B₁ - B₂ - ...) and pairs (A - B, A ∩ B)---------
 #   From a point inside the shape, the first boundary crossed is the exit: the distance to out is
-#   min(distance_to_out(A), distance_to_in(B)) for a subtraction and min(distance_to_out(A),
+#   min(distance_to_out(A), distance_to_in(Bᵢ)) for a chain of subtractions and min(distance_to_out(A),
 #   distance_to_out(B)) for an intersection, as in Geant4 and VecGeom, with no probe points. The loop
 #   (over the run-time number of components, so not unrolled) keeps a single call site of each
 #   primitive function: the GPU compilers inline all of them, and Metal takes much longer to compile
 #   a kernel when they are repeated.
 @inline _pair_op(c::CSGShape) = @inbounds c.model.csg_program[c.csg.first_op + 3]
-@inline _has_pair_exit(c::CSGShape) = c.csg.ncomp == 2 && _pair_op(c) != CSG_UNION
+@inline _is_subchain(c::CSGShape) = c.csg.kind == CSG_SUBCHAIN
+@inline _has_fast_exit(c::CSGShape) = _is_subchain(c) || (c.csg.ncomp == 2 && _pair_op(c) == CSG_INTERSECTION)
 
 # The point is inside the shape (otherwise the result is -1 or meaningless, as for the primitives)
-function _pair_distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T where T
-    subtraction = _pair_op(c) == CSG_SUBTRACTION
+function _fast_distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T where T
+    subtraction = _is_subchain(c)
     invdir = inv.(dir)
     dist = T(Inf)
     for k in 0:c.csg.ncomp-1
         comp = _component(c, k)
-        if k == 1 && subtraction         # distance to enter B, clamped to 0 on its surface moving in
+        if k >= 1 && subtraction         # distance to enter Bₖ, clamped to 0 on its surface moving in
             (inside(comp.aabb, point) || intersect(comp.aabb, point, dir, invdir)) || continue
             d = max(_primitive(distance_to_in, c, comp, comp.transformation * point, comp.transformation * dir), zero(T))
         else
@@ -112,9 +116,44 @@ end
     return pos, offset
 end
 
+# Chains of subtractions A - B₁ - B₂ - ...: from a probe point outside the shape, a lower bound of the
+# distance to enter it. The ray is not in the shape before it enters A, nor before its first exit from
+# a Bᵢ that contains the probe: the largest of these distances (0 if none), or Inf if the ray does not
+# enter A again. Its first part takes the first component and the second the others (single call
+# sites of the primitive functions, see above).
+function _subchain_bound(c::CSGShape{T}, probe::Point3{T}, dir::Vector3{T}, invdir::Vector3{T})::T where T
+    t = zero(T)
+    for k in 0:c.csg.ncomp-1
+        comp = _component(c, k)
+        inbox = inside(comp.aabb, probe)
+        k == 0 && !(inbox || intersect(comp.aabb, probe, dir, invdir)) && return T(Inf)
+        (k == 0 || inbox) || continue
+        lp, ld = comp.transformation * probe, comp.transformation * dir
+        # in the component: inside it, or on its surface and moving inwards (as in _next_boundary; the
+        # distances of a primitive from a point on its surface follow its own rules, and a probe
+        # pushed beyond a boundary can remain in the surface band, mostly in single precision)
+        pos = inbox ? _primitive(inside, c, comp, lp) : kOutside
+        within = pos == kInside || (pos == kSurface && _primitive(normal, c, comp, lp) ⋅ ld < 0)
+        if k == 0                                   # A: its entry, unless the probe is in it
+            if !within
+                d = _primitive(distance_to_in, c, comp, lp, ld)
+                d == T(Inf) && return T(Inf)
+                t = max(d, zero(T))
+            end
+        elseif within                               # Bᵢ containing the probe: its first exit
+            t = max(t, _primitive(distance_to_out, c, comp, lp, ld))
+        end
+    end
+    return t
+end
+
+# From one boundary (or lower bound of one, for chains of subtractions) to the next, classifying a
+# probe point beyond each one, until the probe is in the shape. The kind of shape is tested at run
+# time, not by specialization: a single copy of the code (see above).
 function distance_to_in(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T where T
     invdir = inv.(dir)
     (inside(c.csg.aabb, point) || intersect(c.csg.aabb, point, dir, invdir)) || return T(Inf)
+    chain = _is_subchain(c)
     pos = inside(c, point)
     pos == kInside && return T(-1)
     push = push_tolerance(T)
@@ -124,7 +163,7 @@ function distance_to_in(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T wh
     offset = zero(T)                     # distance to the probe point (pushed beyond the boundaries)
     probe = point
     for _ in 1:4 * c.csg.ncomp + 16
-        t = _next_boundary(c, probe, dir, invdir)
+        t = chain ? _subchain_bound(c, probe, dir, invdir) : _next_boundary(c, probe, dir, invdir)
         t == T(Inf) && return T(Inf)
         boundary = offset + t
         pos, offset = _classify_probe(c, point, dir, boundary + push)
@@ -135,7 +174,7 @@ function distance_to_in(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T wh
 end
 
 function distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T where T
-    _has_pair_exit(c) && return _pair_distance_to_out(c, point, dir)
+    _has_fast_exit(c) && return _fast_distance_to_out(c, point, dir)
     inside(c, point) == kOutside && return T(-1)
     invdir = inv.(dir)
     push = push_tolerance(T)

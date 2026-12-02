@@ -70,6 +70,49 @@ end
         @test nnormal == ninside
     end
 
+    @testset "chains of subtractions" begin
+        # A - B₁ - B₂ - ... in the flat model (fast paths of distance_to_in and distance_to_out) against
+        # the tree shapes (the algorithms of Geant4), and the detection of the chains
+        rot(x, y, z, a, b, c) = Transformation3D{T}(x, y, z, RotXYZ{T}(a, b, c))
+        S(a, b, t) = BooleanSubtraction(a, b, t)
+        shapes = [S(S(Box{T}(30, 20, 10), Tube{T}(0, 5, 20, 0, 2π), tr(-12, 0, 0)), Tube{T}(0, 5, 20, 0, 2π), tr(12, 0, 0)),
+                  S(S(S(Tube{T}(10, 40, 15, 0, 2π), Box{T}(5, 50, 5), rot(0, 0, 0, 0, 0, 0.3)), Box{T}(50, 3, 30), tr(0, 20, 0)),
+                    Sphere{T}(0, 12, 0, 2π, 0, π), tr(30, 0, 15)),
+                  S(S(Trd{T}(25, 25, 195, 455, 99), Box{T}(10, 100, 50), tr(0, 0, 20)), Tube{T}(0, 20, 30, 0, 2π), rot(0, -150, 0, π/2, 0, 0)),
+                  S(Polycone{T}([0, 0, 0], [10, 20, 10], [-20, 0, 20], 0, 2π), Box{T}(5, 5, 30), tr(0, 0, 0)),
+                  BooleanUnion(S(Box{T}(10, 10, 10), Box{T}(5, 5, 20), tr(0, 0, 0)), Box{T}(2, 2, 2), tr(20, 0, 0))]   # not a chain
+        world = Volume{T}("world", Box{T}(2000, 2000, 2000), mat)
+        foreach(s -> place_daughter!(world, tr(0, 0, 0), Volume{T}("s", s, mat)), shapes)
+        m = close_geometry(world)
+        csgs = m.shapes[findfirst(==(Geom4hep.FlatCSG{T}), eltype.(m.shapes))]
+        @test [c.kind for c in csgs] == [fill(Geom4hep.CSG_SUBCHAIN, 4); Geom4hep.CSG_GENERIC]
+        rng = MersenneTwister(5)
+        nbad = nin = nout = 0
+        for (k, s) in enumerate(shapes), i in 1:3000
+            ref = m.volumes[k+1].shape
+            lo, hi = extent(s)
+            p = Point3{T}(lo .- 5 .+ (hi .- lo .+ 10) .* rand(rng, T, 3))
+            d = Vector3{T}(normalize(randn(rng, 3))...)
+            i % 2 == 0 && (d = Vector3{T}(normalize((lo + hi) / 2 - p + Vector3{T}(randn(rng, T, 3)...))...))   # aimed at it
+            pos = inside(s, p)
+            nbad += pos != shape_call(inside, m, ref, p)
+            if pos == kInside
+                nout += 1
+                nbad += !isapprox(distance_to_out(s, p, d), shape_call(distance_to_out, m, ref, p, d); atol=10push_tolerance(T), rtol=1e-4)
+            elseif pos == kOutside
+                a, b = distance_to_in(s, p, d), shape_call(distance_to_in, m, ref, p, d)
+                nin += isfinite(a)
+                same = (isinf(a) && isinf(b)) || isapprox(a, b; atol=10push_tolerance(T), rtol=1e-4)
+                # a ray that only grazes the shape at the earlier entry (not inside just after it) can
+                # be a miss or an entry at the touching point (in single precision a few in 10⁵ rays)
+                t = min(a, b)
+                nbad += !same && !(isfinite(t) && inside(s, p + (t + 10push_tolerance(T)) * d) != kInside)
+            end
+        end
+        @test nbad == 0
+        @test nin > 2000 && nout > 1000                              # entries and exits were tested
+    end
+
     @testset "GDML models" begin
         for f in ("boxes.gdml", "polycones.gdml", "polyhedra.gdml", "torus.gdml", "cuttubes.gdml", "booleans.gdml")
             world = read_gdml(joinpath(@__DIR__, "..", "examples", f), T)
