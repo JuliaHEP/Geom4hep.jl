@@ -2,6 +2,10 @@
 
 ## Unreleased
 - New features:
+    - `vecgeom_suite`: the setups of the VecGeom benchmark programs for the new shapes: Para
+      (Parallelepiped), EllipticalTube, Ellipsoid, EllipticalCone, Paraboloid, Hype, Tet, GenTrap
+      (types 0, 1 and 2), Extruded and Tessellated (the tessellated sphere with 10 × 10 cells,
+      `-ngrid 10`), 36 cases in all.
     - `draw` of volumes: the color of a volume is given by the mean atomic number of its material
       (electrons per atom, rounded), as in Geant4.jl, instead of its element with the largest mass
       fraction. The pure elements keep their colors; e.g. water is now silver (Z ≈ 3.3) and PbWO₄
@@ -41,6 +45,17 @@
       `<constant>`, `<variable>`, `<quantity>` and `<expression>` of `<define>`, the units, `pi`,
       the arithmetic operators and the math functions (e.g. `deltaphi="2*(HALFPI+0.2*pi)"`).
 - Performance:
+    - `distance_to_in` of `Box` (13.3 → 9 ns in the VecGeom benchmark, VecGeom 8.0 ns) and `Trd`
+      (41 → 26.5 ns, VecGeom 31 ns), with the same results. Box: the slab interval and the checks by
+      face in one pass. Trd: the early exit of VecGeom (beyond the z planes and moving away), a
+      return at the first face entered, and the face intersections inlined (specialized).
+    - `distance_to_in` of `Sphere` (balls and spherical shells: 29 → 16 ns in the VecGeom benchmark,
+      `Orb` 25 → 13 ns) and `Torus` (539 → 154 ns, VecGeom 167 ns). Sphere: a path for the spheres
+      without θ and ϕ cuts, from the two roots (the general one also checked each root again and
+      computed a whole `distance_to_out` to reject grazing rays). Torus: entering through the outer
+      surface, the search for the exit (only needed to reject grazing rays) is skipped when the
+      curvature bound of the marching shows that the ray stays inside longer than the tolerance;
+      same results.
     - Boolean shapes of the flat model (the navigation): the chains of subtractions A - B₁ - B₂ - ...
       (almost all the booleans of LHCb and most of CMS) have fast paths. `distance_to_in` steps from
       lower bounds of the entry (the entry into A, the exits of the Bᵢ containing the probe point)
@@ -48,6 +63,11 @@
       first of the exit from A and the entries into the Bᵢ (as for two components before). The
       navigation of tracks in LHCb is 20% faster.
 - Fixes:
+    - `distance_to_in` of `Box` returns -1 for a point inside, as the other shapes (it returned `Inf`).
+    - `distance_to_in` of `Sphere` returns -1 for a point inside, as the other shapes (it returned
+      `Inf`). For balls and shells: a point on the surface moving outwards gets no entry (it got a
+      negative distance), and in single precision a large shell is entered through its outer
+      sphere (the entry could be missed, and the exit of the hole returned).
     - `inside` of `Trd`: the tolerance band of the faces was not measured along their normals (it was
       narrower by a factor of about 2z for the faces along z), so points within the tolerance of a face
       could be inside, while `distance_to_out` from them was 0.

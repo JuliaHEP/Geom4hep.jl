@@ -243,9 +243,46 @@ end
 # A crossing into one region at distance t is an entry if the point is inside (or on) all the regions
 @inline _valid_entry(s::Sphere{T}, p, d, t, best) where T = t >= -tolerance(T) && t < best && _sphere_distance(s, p + t * d) >= -tolerance(T)/2
 
+# A ball or a spherical shell (full ϕ and θ): the entry is the smaller root of rmax (or, from the
+# hole, the larger root of rmin), with the rules of the general case below: an entry is at t >= -tol,
+# and there is none if the ray leaves within tol of entering (tangent rays).
+@inline function _distance_to_in_shell(s::Sphere{T}, p::Point3{T}, d::Vector3{T})::T where T
+    htol = tolerance(T)/2
+    r = _rho(p)
+    b = p[1]*d[1] + p[2]*d[2] + p[3]*d[3]
+    hole = s.rmin > 0
+    dist = hole ? min(s.rmax - r, r - s.rmin) : s.rmax - r
+    dist > htol && return T(-1)                           # inside
+    abs(r - s.rmax) <= htol && b >= 0 && return T(Inf)    # on the outer sphere and leaving
+    c = (r - s.rmax) * (r + s.rmax)                       # outer sphere
+    disc = b*b - c
+    disc < 0 && return T(Inf)
+    q = -(b + copysign(sqrt(disc), b))
+    t1, t2 = q == 0 ? (zero(T), zero(T)) : minmax(q, c / q)
+    best, tout = T(Inf), T(Inf)
+    t1 >= -2htol && ((best, tout) = (t1, t2))
+    if hole                                               # inner sphere
+        ci = (r - s.rmin) * (r + s.rmin)
+        di = b*b - ci
+        if di >= 0
+            qi = -(b + copysign(sqrt(di), b))
+            u1, u2 = qi == 0 ? (zero(T), zero(T)) : minmax(qi, ci / qi)
+            if u2 >= -2htol && u2 < best                  # leaving the hole
+                best, tout = u2, t2
+            elseif u1 > best                              # after the outer entry, into the hole
+                tout = min(tout, u1)
+            end
+        end
+    end
+    isinf(best) && return best
+    tout - best <= htol && return T(Inf)                  # entering and leaving at once
+    return best
+end
+
 function distance_to_in(s::Sphere{T}, point::Point3{T}, dir::Vector3{T})::T where T<:AbstractFloat
+    s.fullϕ && s.θkind₀ == THETA_NONE && s.θkind₁ == THETA_NONE && return _distance_to_in_shell(s, point, dir)
     tol = tolerance(T)/2
-    _sphere_distance(s, point) > tol && return T(Inf)
+    _sphere_distance(s, point) > tol && return T(-1)       # inside
     p, d = point, dir
     best = T(Inf)
     # outer sphere, entering the ball: smallest root

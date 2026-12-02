@@ -85,6 +85,22 @@ using Random
         @test distance_to_out(orb, Point3{T}(50, 0, 0), vx) ≈ 0 atol=tol
     end
 
+    @testset "distance_to_in of balls and shells" begin
+        ball, sh = Sphere{T}(0, 3), Sphere{T}(15, 20, 0, 2π, 0, π)
+        vx = Vector3{T}(1, 0, 0)
+        @test distance_to_in(ball, Point3{T}(0, 0, 0), vx) == -1                  # inside: -1
+        @test distance_to_in(sh, Point3{T}(17, 0, 0), vx) == -1
+        @test distance_to_in(sh, Point3{T}(0, 0, 0), vx) ≈ 15                     # from the hole
+        @test distance_to_in(ball, Point3{T}(-10, 0, 0), vx) ≈ 7
+        @test distance_to_in(ball, Point3{T}(-10, 3 + Geom4hep.tolerance(T), 0), vx) == Inf   # misses
+        # on the surface and moving slightly outwards: leaving, no entry
+        p = Point3{T}(3, 0, 0)
+        @test distance_to_in(ball, p, normalize(Vector3{T}(1e-4, 1, 0))) == Inf
+        @test distance_to_in(ball, p, -vx) == 0                                   # moving in
+        # a large shell in single precision: the entry through the outer sphere, not the exit of the hole
+        big = Sphere{T}(0.001, 1000, 0, 2π, 0, π)
+        @test distance_to_in(big, Point3{T}(-3000, 0.0005, 0), vx) ≈ 2000 rtol = 1e-6
+    end
     @testset "normals" begin
         @test normal(orb, Point3{T}(50, 0, 0)) ≈ vx
         @test normal(shell, Point3{T}(40, 0, 0)) ≈ -vx

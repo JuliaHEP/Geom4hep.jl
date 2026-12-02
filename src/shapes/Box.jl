@@ -61,28 +61,36 @@ function distance_to_out(box::Box{T}, point::Point3{T}, direction::Vector3{T})::
     return dist
 end
 
-function distance_to_in(box::Box{T}, point::Point3{T}, direction::Vector3{T},rcp_direction::Vector3{T}=inv.(direction))::T where T<:AbstractFloat
-    
-    # Checks by face, on the distance to the face (not along the ray, which is large at grazing angles):
-    # outside or on a face and moving away from it: no entry; further inside than the surface: Inf.
+function distance_to_in(box::Box{T}, point::Point3{T}, direction::Vector3{T}, ::Vector3{T})::T where T<:AbstractFloat
+    distance_to_in(box, point, direction)
+end
+function distance_to_in(box::Box{T}, point::Point3{T}, direction::Vector3{T})::T where T<:AbstractFloat
+    # One pass over the axes: the slab interval (tin, tout), and the checks by face on the distance to
+    # the face (not along the ray, which is large at grazing angles): outside or on a face and moving
+    # away from it: no entry (Inf); inside (beyond the tolerance band): -1, as the other shapes.
     # Branchless (no early returns): the branches are unpredictable for random rays and cost more
-    # than the slab test they would skip.
-    away = false
-    deepest = typemin(T)
-    for i in 1:3
-        safe = abs(point[i]) - box.fDimensions[i]
-        pd = point[i] * direction[i]
-        away |= (safe > tolerance(T)/2) & (pd >= 0) | (safe > -tolerance(T)/2) & (pd > 0)
-        deepest = max(deepest, safe)
+    # than the work they would skip. The min/max with ifelse ignore the NaN of 0 * Inf (a ray
+    # parallel to a face, starting on its plane).
+    htol = tolerance(T)/2
+    tin, tout, deepest, away = typemin(T), typemax(T), typemin(T), false
+    @inbounds for i in 1:3
+        D, p, d = box.fDimensions[i], point[i], direction[i]
+        r = 1 / d
+        t1, t2 = (-D - p) * r, (D - p) * r
+        flip = t1 > t2
+        tmin, tmax = ifelse(flip, t2, t1), ifelse(flip, t1, t2)
+        tin = ifelse(tmin > tin, tmin, tin)
+        tout = ifelse(tmax < tout, tmax, tout)
+        safe = abs(p) - D
+        pd = p * d
+        away |= (safe > 2htol) & (pd >= 0) | (safe > -htol) & (pd > 0)
+        deepest = ifelse(safe > deepest, safe, deepest)
     end
-
-    bmax = Point3{T}(box.fDimensions)
-    (distance,distout)= intersect_aabox_ray(-bmax, bmax, point, direction, rcp_direction)
     # A point on the surface moving in gets distance <= 0. The other checks:
-    # - !(distance < distout), also NaN: the ray misses the box
-    # - distout <= tolerance(T)/2: entering and immediately exiting
-    miss = away | (deepest < -tolerance(T)) | !(distance < distout) | (distout <= tolerance(T)/2)
-    ifelse(miss, T(Inf), distance)
+    # - !(tin < tout), also NaN: the ray misses the box
+    # - tout <= htol: entering and immediately exiting
+    miss = away | !(tin < tout) | (tout <= htol)
+    ifelse(deepest < -2htol, T(-1), ifelse(miss, T(Inf), tin))
 end
 
 function safety_to_out(box::Box{T}, point::Point3{T}) where T<:AbstractFloat
