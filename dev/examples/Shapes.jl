@@ -16,7 +16,10 @@ phedra = Polyhedra{T}(6, [3cm, 3cm, 3cm], [6cm, 10cm, 6cm], [-20cm, 0, 20cm], 0,
 ctube  = CutTube{T}(5cm, 10cm, 20cm, 0, 2π, Vector3{T}(0, -0.5, -1), Vector3{T}(0.5, 0, 1))
 para   = Para{T}(10cm, 12cm, 20cm, 20deg, 15deg, 30deg)
 eltube = EllipticalTube{T}(10cm, 6cm, 20cm)
-ellips = Ellipsoid{T}(8cm, 12cm, 20cm, -10cm, 15cm);     # cut at z = -10 cm and z = 15 cm
+ellips = Ellipsoid{T}(8cm, 12cm, 20cm, -10cm, 15cm)      # cut at z = -10 cm and z = 15 cm
+elcone = EllipticalCone{T}(0.3, 0.5, 30cm, 20cm)         # semi-axes 3 and 5 cm at z = 20 cm
+parab  = Paraboloid{T}(20cm, 4cm, 12cm)
+hype   = Hype{T}(4cm, 8cm, 30deg, 40deg, 20cm);          # stereo angles of the inner and outer surfaces
 
 torus
 
@@ -32,10 +35,11 @@ pyramid = Tessellated{T}([(-10cm, -10cm, -10cm), (10cm, -10cm, -10cm), (10cm, 10
 capacity(tet) ≈ (20cm)^3 / 6, capacity(pyramid) ≈ 400cm2 * 25cm / 3
 
 shapes = [box, tube, cone, trd, trap, sphere, torus, pcone, phedra, ctube, para, eltube, ellips,
+          elcone, parab, hype,
           xtru, gtrap, tet, pyramid]
-fig = Figure(size=(1200, 650))
+fig = Figure(size=(1000, 860))
 for (i, s) in enumerate(shapes)
-    scene = LScene(fig[(i-1) ÷ 6 + 1, (i-1) % 6 + 1], show_axis=false)
+    scene = LScene(fig[(i-1) ÷ 5 + 1, (i-1) % 5 + 1], show_axis=false)
     draw!(scene, s)
 end
 fig
