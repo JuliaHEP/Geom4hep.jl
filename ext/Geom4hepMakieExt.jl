@@ -39,15 +39,15 @@ end
 
 #---Merged mesh of volumes-------------------------------------------------------
 # Placements (volume, transformation to the world, color) of the volumes to draw. The world
-# (level 1) is not drawn.
+# (level 1) is not drawn, and only its daughters `selected` are.
 function collect_placements!(placements::Vector, vol::Volume{T}, t::Transformation3D{T}, level::Int,
-                             maxlevel::Int, colorby::Symbol, wireframe::Bool) where T
+                             maxlevel::Int, colorby::Symbol, wireframe::Bool, selected=vol.daughters) where T
     if level > 1
         c = volume_color(vol, level, colorby, wireframe)
         c === nothing || push!(placements, (vol, t, c))
     end
     if level < maxlevel
-        for daughter in vol.daughters
+        for daughter in selected
             collect_placements!(placements, daughter.volume, daughter.transformation * t, level + 1,
                                 maxlevel, colorby, wireframe)
         end
@@ -163,10 +163,11 @@ end
 
 #---Draw a Volume---------------------------------------------------------------
 function draw!(s::LScene, vol::Volume{T}; wireframe::Bool=false, bvh::Bool=false, maxlevel::Int64=999,
-               colorby::Symbol=(wireframe ? :level : :material), clip::Symbol=:none, kwargs...) where T
+               colorby::Symbol=(wireframe ? :level : :material), clip::Symbol=:none, daughters=:, kwargs...) where T
     clipper = clip == :none ? nothing : Clipper(vol, clip)
+    selected = vol.daughters[daughters isa Integer ? (daughters:daughters) : daughters]
     placements = collect_placements!(Tuple{Volume{T},Transformation3D{T},Makie.RGBAf}[], vol,
-                                     one(Transformation3D{T}), 1, maxlevel, colorby, wireframe)
+                                     one(Transformation3D{T}), 1, maxlevel, colorby, wireframe, selected)
     if !isempty(placements)
         if wireframe
             segments, colors = merged_edges(placements, clipper)
@@ -176,11 +177,11 @@ function draw!(s::LScene, vol::Volume{T}; wireframe::Bool=false, bvh::Bool=false
             mesh!(s, m; color=colors, kwargs...)
         end
     end
-    if bvh && maxlevel > 1 && !isempty(vol.daughters)
-        for daughter in vol.daughters
+    if bvh && maxlevel > 1 && !isempty(selected)
+        for daughter in selected
             draw!(s, Geom4hep.AABB(daughter))
         end
-        draw!(s, build_bvh(vol.daughters))
+        draw!(s, build_bvh(selected))
     end
     return s
 end

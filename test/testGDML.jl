@@ -143,3 +143,44 @@ end
     @test BooleanUnion(n, n) === n && BooleanSubtraction(n, n) === n && BooleanIntersection(n, n) === n
     @test_throws ArgumentError BooleanUnion(n, b, Transformation3D{T}(1, 0, 0))
 end
+
+@testset "GDML rotations of booleans and physvols{$T}" for T in (Float64, Float32)
+    # As in Geant4: the second solid of a boolean is rotated by R (G4Transform3D(R, pos)), a
+    # physvol by R⁻¹ (G4Transform3D(R.inverse(), pos)). A slot rotated by 30° about z runs along
+    # (cos 30°, sin 30°) in the boolean, and the same slot as a physvol along (cos 30°, -sin 30°).
+    file = tempname() * ".gdml"
+    write(file, """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <gdml>
+      <materials>
+        <material name="Water" Z="1"><D value="1"/><atom value="1"/></material>
+      </materials>
+      <solids>
+        <box name="WorldBox" x="1000" y="1000" z="1000"/>
+        <box name="plate" x="100" y="100" z="10"/>
+        <box name="slot" x="200" y="10" z="40"/>
+        <subtraction name="slotted"><first ref="plate"/><second ref="slot"/>
+          <rotation name="r1" z="30" unit="deg"/></subtraction>
+      </solids>
+      <structure>
+        <volume name="Slotted"><materialref ref="Water"/><solidref ref="slotted"/></volume>
+        <volume name="Slot"><materialref ref="Water"/><solidref ref="slot"/></volume>
+        <volume name="World">
+          <materialref ref="Water"/><solidref ref="WorldBox"/>
+          <physvol><volumeref ref="Slotted"/></physvol>
+          <physvol><volumeref ref="Slot"/><position name="p2" z="200"/><rotation name="r2" z="30" unit="deg"/></physvol>
+        </volume>
+      </structure>
+      <setup name="Default" version="1.0"><world ref="World"/></setup>
+    </gdml>
+    """)
+    w = read_gdml(file, T)
+    rm(file)
+    vols = Dict(d.volume.label => d for d in w.daughters)
+    s = vols["Slotted"].volume.shape
+    @test inside(s, Point3{T}(40, 40tan(π / 6), 0)) == Geom4hep.kOutside     # in the slot
+    @test inside(s, Point3{T}(40, -40tan(π / 6), 0)) == Geom4hep.kInside
+    t = vols["Slot"].transformation
+    @test inside(vols["Slot"].volume.shape, t * Point3{T}(80cos(π / 6), -80sin(π / 6), 200)) == Geom4hep.kInside
+    @test inside(vols["Slot"].volume.shape, t * Point3{T}(80cos(π / 6), 80sin(π / 6), 200)) == Geom4hep.kOutside
+end
