@@ -27,6 +27,9 @@ CutTube
 Sphere
 EllipticalTube
 Ellipsoid
+EllipticalCone
+Paraboloid
+Hype
 Torus
 Polycone
 Polyhedra

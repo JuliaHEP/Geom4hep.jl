@@ -377,6 +377,17 @@ function fill_solids!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                 lunit = _lunit(attrs)
                 solids[attrs["name"]] = Ellipsoid{T}(num("ax") * lunit, num("by") * lunit, num("cz") * lunit,
                                                      num("zcut1") * lunit, num("zcut2") * lunit)
+            elseif elemname == "elcone"              # dx and dy are dimensionless (as in Geant4)
+                lunit = _lunit(attrs)
+                solids[attrs["name"]] = EllipticalCone{T}(num("dx"), num("dy"), num("zmax") * lunit, num("zcut") * lunit)
+            elseif elemname == "paraboloid"
+                lunit = _lunit(attrs)
+                solids[attrs["name"]] = Paraboloid{T}(num("dz") * lunit, num("rlo") * lunit, num("rhi") * lunit)
+            elseif elemname == "hype"                # z is the full length
+                lunit = _lunit(attrs)
+                aunit = _aunit(attrs)
+                solids[attrs["name"]] = Hype{T}(num("rmin") * lunit, num("rmax") * lunit, num("inst") * aunit,
+                                                num("outst") * aunit, num("z") * lunit / 2)
             elseif elemname == "para"                # G4Para: a Trap
                 lunit = _lunit(attrs)
                 aunit = _aunit(attrs)

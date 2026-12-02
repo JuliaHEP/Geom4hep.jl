@@ -17,6 +17,7 @@ using Geom4hep, LinearAlgebra
     include("testSphere.jl")
     include("testTessellated.jl")
     include("testEllipsoid.jl")
+    include("testQuadrics.jl")
     include("testBoolean.jl")
     include("testMultiUnion.jl")
     include("testVolume.jl")
