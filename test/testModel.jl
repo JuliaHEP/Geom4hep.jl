@@ -102,7 +102,11 @@ end
             elseif pos == kOutside
                 a, b = distance_to_in(s, p, d), shape_call(distance_to_in, m, ref, p, d)
                 nin += isfinite(a)
-                nbad += !((isinf(a) && isinf(b)) || isapprox(a, b; atol=10push_tolerance(T), rtol=1e-4))
+                same = (isinf(a) && isinf(b)) || isapprox(a, b; atol=10push_tolerance(T), rtol=1e-4)
+                # a ray that only grazes the shape at the earlier entry (not inside just after it) can
+                # be a miss or an entry at the touching point (in single precision a few in 10⁵ rays)
+                t = min(a, b)
+                nbad += !same && !(isfinite(t) && inside(s, p + (t + 10push_tolerance(T)) * d) != kInside)
             end
         end
         @test nbad == 0
