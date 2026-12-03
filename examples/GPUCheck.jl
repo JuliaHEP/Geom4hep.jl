@@ -100,7 +100,8 @@ for T in (Float32, Float64), (name, build) in geometries
     try
         # (the code is dumped only when the kernel is compiled: the first call for this model type)
         tcomp = @elapsed CUDA.@device_code dir=ptxdir xray(model, 1, 8; backend=CUDABackend())
-        ptxfiles = isdir(ptxdir) ? filter(f -> endswith(f, ".asm") && occursin("xray", f), readdir(ptxdir))   # the PTX : String[]
+        # the PTX code is in the .asm files
+        ptxfiles = isdir(ptxdir) ? filter(f -> endswith(f, ".asm") && occursin("xray", f), readdir(ptxdir)) : String[]
         ptxsize = sum(f -> filesize(joinpath(ptxdir, f)), ptxfiles; init=0) / 1e6
         say(@sprintf "  compiled in %.1f s (including the code dumps), PTX %.1f MB" tcomp ptxsize)
     catch e
