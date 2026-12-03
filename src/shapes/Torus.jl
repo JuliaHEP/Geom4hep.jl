@@ -246,15 +246,20 @@ function distance_to_in(tor::Torus{T}, point::Point3{T}, dir::Vector3{T})::T whe
         # ray cannot turn back within tol (D'' ≤ 2/D: D decreases until s* = -D'·D/2, so the search
         # for the exit cannot stop before), cannot reach the inner surface within tol (D is
         # 1-Lipschitz) and stays in the bounding region: then u is the entry if it is in the ϕ range
-        # (as below), without searching for the exit v.
-        if outside && tf - u > tol && tor.rmax - tor.rmin - 2ε > tol
+        # (as below), without searching for the exit v: v = tf, and the ϕ intervals (ordered) below
+        # return u. No extra exit of the loop: with one, the Metal compiler runs out of memory on the
+        # kernels of large geometries (CMS).
+        skip = false
+        if outside && tf - u > tol && tor.rmax - tor.rmin - 2ε > tol &&
+           ((a1 <= u && b1 - u > tol) || (a2 <= u && b2 - u > tol))
             _, Du, dDu = _circle_distance(tor, point + u * dir, dir)
-            if -dDu * Du / 2 > tol
-                (tor.fullϕ || (a1 <= u && b1 - u > tol) || (a2 <= u && b2 - u > tol)) && return u
-            end
+            skip = -dDu * Du / 2 > tol
         end
-        v = min(tf, _crossing(tor, point, dir, u, tf, tor.rmax, false))
-        tor.rmin > 0 && (v = min(v, _crossing(tor, point, dir, u, v, tor.rmin, true)))
+        v = tf
+        if !skip
+            v = min(tf, _crossing(tor, point, dir, u, tf, tor.rmax, false))
+            tor.rmin > 0 && (v = min(v, _crossing(tor, point, dir, u, v, tor.rmin, true)))
+        end
         # its first part within the ϕ range
         lo, hi = max(u, a1), min(v, b1)
         hi - lo > tol && return lo

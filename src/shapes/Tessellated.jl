@@ -313,7 +313,7 @@ end
         d2 = min(d2, _distance2(f, p))
         ω += _solid_angle(f, p)
     end
-    sqrt(d2), abs(ω) > 2π
+    sqrt(d2), abs(ω) > T(2π)
 end
 
 @inline _outside_extent(t::Tessellated{T}, p::Point3{T}, tol) where T = any(p .< t.lo .- tol) | any(p .> t.hi .+ tol)
