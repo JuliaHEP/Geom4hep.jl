@@ -131,4 +131,14 @@
     @test distance_to_out(t2, Point3{T}(49.5, 0, 0), vmx) ≈ 4.5
     @test distance_to_out(t2, Point3{T}(49.5, 0, 0), vx) ≈ 0.5
 
+    # directions along z with |dz| one ulp above 1 (as produced by rotations): 1 - dz² is negative
+    # (it gave a distance of 0, and rays along z were stuck in the CMS endcaps)
+    tϕ = Tube{T}(5050, 6870, 20, -0.13962634015954656, 0.2792526803190927)
+    p = Point3{T}(6313.198, -602.3, -19.5)
+    for dz in (one(T), nextfloat(one(T)), prevfloat(one(T)))
+        @test distance_to_out(tϕ, p, Vector3{T}(0, 0, dz)) ≈ 39.5 rtol=1e-5
+        @test distance_to_out(tϕ, p, Vector3{T}(0, 0, -dz)) ≈ 0.5 rtol=1e-3
+        @test distance_to_out(t2, Point3{T}(47, 0, 10), Vector3{T}(0, 0, dz)) ≈ 40 rtol=1e-5
+    end
+
 end
