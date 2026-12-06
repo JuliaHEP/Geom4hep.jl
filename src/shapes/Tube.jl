@@ -288,7 +288,9 @@ function distance_to_out(tub::Tube{T}, point::Point3{T}, dir::Vector3{T})::T whe
     # Find the intersection of the trajectories with the two circles.
     # Here I compute values used in both rmin and rmax calculations.
 
-    invnsq = one(T) / nonzero(1 - dz*dz)
+    # 1 - dz² as dx² + dy² (never negative: with 1 - dz², a direction along z with |dz| one ulp above 1
+    # gives a negative value and a distance of 0, and the ray gets stuck)
+    invnsq = one(T) / nonzero(dx*dx + dy*dy)
     b = invnsq * rdotn
 
     # rmin
