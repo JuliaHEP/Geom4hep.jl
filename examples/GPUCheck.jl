@@ -1,7 +1,8 @@
 #  Check of the GPU (CUDA) path on NVIDIA GPUs: X-ray images of CMS 2018, LHCb and of a world with all
 #  the shapes and kinds of boolean shapes, computed on the CPU (Julia threads) and with CUDA, in Float32
-#  and Float64. Reports the compilation time and the size of the PTX code of the kernel, the CPU and
-#  GPU times and the pixels of the images that differ.
+#  and Float64. Reports the compilation time and the size of the PTX code of the kernel, its resources
+#  (registers, stack frame and register spills reported by ptxas; functions not inlined and calls in
+#  the PTX), the CPU and GPU times and the pixels of the images that differ.
 #
 #  Usage (it creates ./gpucheck, in the current directory, with its own environment, the downloaded GDML
 #  files, the report and the results):
@@ -24,7 +25,7 @@ if !haskey(Pkg.project().dependencies, "Geom4hep")
     Pkg.add(["CUDA", "Printf", "Dates", "Downloads"])
 end
 
-using Geom4hep, CUDA, Printf, Dates, Downloads
+using Geom4hep, CUDA, Printf, Dates, Downloads, Logging
 
 #---report: printed and written to report.txt------------------------------------------------------
 const REPORT = open(joinpath(WORK, "report.txt"), "w")
@@ -81,9 +82,58 @@ geometries = [("cms2018", T -> read_gdml(cmsfile, T)),
               ("lhcb",    T -> read_gdml(lhcbfile, T)),
               ("shapes",  shapes_world)]
 
+#---the resources of the kernel----------------------------------------------------------------------
+# CUDA.jl compiles the PTX with `ptxas --verbose` and passes its output to a debug message: this
+# logger keeps it (and passes the other messages, of level Info and above, to the global logger)
+struct PtxasLogger <: AbstractLogger
+    logs::Vector{String}
+end
+Logging.min_enabled_level(::PtxasLogger) = Logging.Debug
+# (the group of the message is :CUDA, or the name of the file, :compilation, in CUDA.jl 5)
+Logging.shouldlog(::PtxasLogger, level, _module, group, id) = level >= Logging.Info || group in (:CUDA, :compilation)
+Logging.catch_exceptions(::PtxasLogger) = true
+function Logging.handle_message(l::PtxasLogger, level, msg, args...; kwargs...)
+    s = string(msg)
+    if startswith(s, "PTX compiler log")
+        push!(l.logs, s)
+    elseif level >= Logging.Info
+        Logging.handle_message(global_logger(), level, msg, args...; kwargs...)
+    end
+end
+
+# Resources of the xray kernel from the ptxas output: registers, stack frame and spills of the entry
+# function, and the functions not inlined (with their largest stack frame and their total spills)
+function kernel_resources(ptxas)
+    props = Dict{String,NTuple{3,Int}}()              # function => (stack frame, spill stores, spill loads)
+    regs = Dict{String,Int}()
+    entry, fn = "", ""
+    for line in split(ptxas, '\n')
+        if (m = match(r"Compiling entry function '([^']+)'", line)) !== nothing
+            entry = m[1]
+        elseif (m = match(r"Function properties for (\S+)", line)) !== nothing
+            fn = m[1]
+        elseif (m = match(r"(\d+) bytes stack frame, (\d+) bytes spill stores, (\d+) bytes spill loads", line)) !== nothing
+            props[fn] = parse.(Int, (m[1], m[2], m[3]))
+        elseif (m = match(r"Used (\d+) registers", line)) !== nothing
+            regs[entry] = parse(Int, m[1])
+        end
+    end
+    entries = filter(e -> occursin("xray", e), collect(keys(regs)))
+    isempty(entries) && return nothing
+    e = first(entries)
+    stack, st, ld = get(props, e, (0, 0, 0))
+    funcs = [v for (f, v) in props if !haskey(regs, f)]
+    return (regs=regs[e], stack, spill_st=st, spill_ld=ld, nfuncs=length(funcs),
+            fstack=maximum(first, funcs; init=0), fspills=sum(v -> v[2] + v[3], funcs; init=0))
+end
+
+# Functions not inlined (.func, by name: declared and then defined) and calls in the PTX code
+ptx_calls(ptx) = (funcs=length(unique(m[1] for m in eachmatch(r"^\s*(?:\.visible\s+|\.weak\s+)?\.func\s+(?:\([^)]*\)\s*)?([\w$.]+)"m, ptx))),
+                  calls=count(r"^\s*(?:@!?%p\d+\s+)?call(?:\.uni)?\b"m, ptx))
+
 #---the check----------------------------------------------------------------------------------------
 const NPIX = 400
-results = String["geometry,T,axis,compile_s,ptx_MB,cpu_s,gpu_s,steps_cpu,steps_gpu,pixels,differing"]
+results = String["geometry,T,axis,compile_s,ptx_MB,registers,stack_B,spill_st_B,spill_ld_B,funcs,calls,cpu_s,gpu_s,steps_cpu,steps_gpu,pixels,differing"]
 
 for T in (Float32, Float64), (name, build) in geometries
     say("\n=== $name $T")
@@ -96,10 +146,13 @@ for T in (Float32, Float64), (name, build) in geometries
     # compilation (with the PTX code written to a directory, to measure its size)
     ptxdir = joinpath(WORK, "ptx-$name-$T")
     rm(ptxdir; force=true, recursive=true)
-    local tcomp, ptxsize
+    local tcomp, ptxsize, ptxfiles
+    logger = PtxasLogger(String[])
     try
         # (the code is dumped only when the kernel is compiled: the first call for this model type)
-        tcomp = @elapsed CUDA.@device_code dir=ptxdir xray(model, 1, 8; backend=CUDABackend())
+        tcomp = @elapsed with_logger(logger) do
+            CUDA.@device_code dir=ptxdir xray(model, 1, 8; backend=CUDABackend())
+        end
         # the PTX code is in the .asm files
         ptxfiles = isdir(ptxdir) ? filter(f -> endswith(f, ".asm") && occursin("xray", f), readdir(ptxdir)) : String[]
         ptxsize = sum(f -> filesize(joinpath(ptxdir, f)), ptxfiles; init=0) / 1e6
@@ -107,6 +160,18 @@ for T in (Float32, Float64), (name, build) in geometries
     catch e
         say("  CUDA COMPILATION FAILED: ", first(sprint(showerror, e), 2000)); continue
     end
+    # resources of the kernel: from ptxas (its whole output is in ptxas.log) and from the PTX
+    isdir(ptxdir) && write(joinpath(ptxdir, "ptxas.log"), join(logger.logs, "\n\n"))
+    res = kernel_resources(join(logger.logs, "\n"))
+    cl = isempty(ptxfiles) ? (funcs=-1, calls=-1) : ptx_calls(read(joinpath(ptxdir, first(ptxfiles)), String))
+    if res === nothing
+        say("  ptxas output not found (no resources of the kernel)")
+        res = (regs=-1, stack=-1, spill_st=-1, spill_ld=-1, nfuncs=-1, fstack=-1, fspills=-1)
+    else
+        say(@sprintf "  kernel: %d registers, stack frame %d B, spills %d B stored / %d B loaded" res.regs res.stack res.spill_st res.spill_ld)
+        say(@sprintf "  functions not inlined: %d (largest stack frame %d B, spills %d B)" res.nfuncs res.fstack res.fspills)
+    end
+    say(@sprintf "  PTX: %d functions (.func), %d calls" cl.funcs cl.calls)
     for axis in 1:3
         xray(model, axis, 8)
         tc = @elapsed _, _, ic, nc = xray(model, axis, NPIX)
@@ -124,7 +189,7 @@ for T in (Float32, Float64), (name, build) in geometries
         for b in bad[1:min(end, 5)]
             say(@sprintf "     pixel %s: cpu %.6g (%d steps), gpu %.6g (%d steps)" Tuple(CartesianIndices(ic)[b]) ic[b] nc[b] ig[b] ng[b])
         end
-        push!(results, @sprintf "%s,%s,%d,%.2f,%.2f,%.4f,%.4f,%d,%d,%d,%d" name T axis tcomp ptxsize tc tg sum(nc) sum(ng) length(ic) length(bad))
+        push!(results, @sprintf "%s,%s,%d,%.2f,%.2f,%d,%d,%d,%d,%d,%d,%.4f,%.4f,%d,%d,%d,%d" name T axis tcomp ptxsize res.regs res.stack res.spill_st res.spill_ld cl.funcs cl.calls tc tg sum(nc) sum(ng) length(ic) length(bad))
     end
 end
 
