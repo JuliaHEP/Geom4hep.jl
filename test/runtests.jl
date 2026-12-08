@@ -27,5 +27,6 @@ using Geom4hep, LinearAlgebra
     include("testNavigation.jl")
     include("testModel.jl")
     include("testGDML.jl")
+    include("testGeant4.jl")
     include("testBenchmark.jl")
 end

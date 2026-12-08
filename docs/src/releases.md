@@ -1,5 +1,20 @@
 # Release Notes
 
+## Unreleased
+- New features:
+    - `from_geant4` (extension `Geom4hepGeant4Ext`, with `using Geant4`): converts a Geant4
+      geometry in memory, the world or a sub-volume (a physical or logical volume, or the name of a
+      logical volume), into a Geom4hep volume hierarchy, with its solids, materials, placements,
+      replicas and parameterised volumes. The reflected volumes (`G4ReflectedSolid`) are placed with
+      a reflection; the other solids without an equivalent are approximated by a `Tessellated` from
+      their Geant4 polyhedron.
+    - `read_gdml` reads the `<scale>` (and `<scaleref>`) of a `<physvol>`: a reflection, placed with a
+      rotation matrix of determinant -1 (it was ignored).
+- Fixes:
+    - The composition of two `Transformation3D` multiplies the rotation matrices: the product of
+      `RotMatrix` of Rotations.jl, which computes the third column as a cross product, lost the
+      reflections.
+
 ## 0.3.0 - 02-12-2026
 - Breaking changes:
     - The tree-based navigators are removed (`TrivialNavigator`, `BVHNavigator`, `NavigatorState`,

@@ -9532,7 +9532,7 @@
     <box lunit="mm" name="MBSLPhiGas_bb0x7f4a8eeccbe0" x="40.7" y="2348" z="8.9"/>
     <union name="MBSLPhiGas0x7f4a8efd2800">
       <first ref="MBSLPhiGas_aa0x7f4a8eeccb80"/>
-      <second ref="MBSLPhiGas0x7f4a8edf9dc0"/>
+      <second ref="MBSLPhiGas_bb0x7f4a8eeccbe0"/>
     </union>
     <box lunit="mm" name="MB1SLPhiElectronics_49Cells0x7f4a8eeccd00" x="2059.3" y="25" z="11.5"/>
     <box lunit="mm" name="MB1SLPhiLayer_49Cells0x7f4a8eecc880" x="2059.3" y="2398" z="11.5"/>
@@ -9858,7 +9858,7 @@
     <trap alpha1="-7.63074" alpha2="-7.63074" aunit="deg" lunit="mm" name="YB3_w2_t10x7f4a9a835400" phi="0" theta="0" x1="491.028" x2="513.802" x3="491.028" x4="513.802" y1="85" y2="85" z="2535.8"/>
     <box lunit="mm" name="YB3_w2_t20x7f4a9a6478e0" x="2874" y="85" z="2500"/>
     <trap alpha1="7.63074" alpha2="7.63074" aunit="deg" lunit="mm" name="YB3_w2_t30x7f4a9a835540" phi="0" theta="0" x1="338.03" x2="360.806" x3="338.03" x4="360.806" y1="85" y2="85" z="2535.8"/>
-    <tube aunit="deg" deltaphi="360" lunit="mm" name="MBWheel0x7f4a8f5d6aa0" rmax="8050" rmin="3800" startphi="0" z="2536.2"/>
+    <tube aunit="deg" deltaphi="360" lunit="mm" name="MBWheel0x7f4a8f5d6aa0" rmax="8050" rmin="3800" startphi="0" z="2536"/>
     <box lunit="mm" name="HTA1_R1M_Top0x7f4a8eecc280" x="1513" y="6" z="391"/>
     <box lunit="mm" name="HTP1_R1M_Top0x7f4a8eecc220" x="2190" y="6" z="2510"/>
     <box lunit="mm" name="HTA1_R1M_Bot0x7f4a8eecc340" x="1513" y="10" z="391"/>
@@ -10441,7 +10441,7 @@
     <box lunit="mm" name="MBCables_Wheels0_10x7f4a9a646b00" x="4100" y="1400" z="108"/>
     <box lunit="mm" name="MBCables_Wheels1_20x7f4a9a646bc0" x="4100" y="1400" z="65"/>
     <tube aunit="deg" deltaphi="150" lunit="mm" name="MBCables_Ext0x7f4a8f5d6b80" rmax="8300" rmin="8050" startphi="15" z="600"/>
-    <tube aunit="deg" deltaphi="360" lunit="mm" name="MB0x7f4a8f6220c0" rmax="8300" rmin="3800" startphi="0" z="13220.2"/>
+    <tube aunit="deg" deltaphi="360" lunit="mm" name="MB0x7f4a8f6220c0" rmax="8300" rmin="3800" startphi="0" z="13220"/>
     <tube aunit="deg" deltaphi="360" lunit="mm" name="COCF_00x7f4a8f6244a0" rmax="3430" rmin="3185" startphi="0" z="12380"/>
     <tube aunit="deg" deltaphi="360" lunit="mm" name="CHIMNEY_HOLE_P0x7f4a8f624580" rmax="480" rmin="0" startphi="0" z="830"/>
     <subtraction name="COCF_10x7f4a9a7ca180">
@@ -12917,15 +12917,14 @@
       <second ref="WALL_HOLE0x7f4a8f613b00"/>
       <position name="OWWL0x7f4a9a7c98c0_pos" unit="mm" x="0" y="3320" z="0"/>
     </subtraction>
-    <!--polycone aunit="deg" deltaphi="360" lunit="mm" name="OCMS0x7f4a9a62d360" startphi="0">
+    <polycone aunit="deg" deltaphi="360" lunit="mm" name="OCMS0x7f4a9a62d360" startphi="0">
       <zplane rmax="1000" rmin="0" z="-450000"/>
       <zplane rmax="1000" rmin="0" z="-27000"/>
       <zplane rmax="17500" rmin="0" z="-27000"/>
       <zplane rmax="17500" rmin="0" z="27000"/>
       <zplane rmax="1000" rmin="0" z="27000"/>
       <zplane rmax="1000" rmin="0" z="450000"/>
-    </polycone-->
-    <box lunit="mm" name="OCMS0x7f4a9a62d360"  x="17500" y="17500" z="450000"/>
+    </polycone>
   </solids>
 
   <structure>

@@ -17,15 +17,18 @@ Rotations = "6038ab10-8711-5258-84ad-4b1120ba62dc"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [weakdeps]
+Geant4 = "559df036-b7a0-42fd-85df-7d5dd9d70f44"
 Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
 
 [extensions]
+Geom4hepGeant4Ext = "Geant4"
 Geom4hepMakieExt = "Makie"
 
 [compat]
 AbstractTrees = "0.4"
 Adapt = "4"
 DataStructures = "0.18, 0.19"
+Geant4 = "0.3"
 GeometryBasics = "0.5"
 InteractiveUtils = "1"
 KernelAbstractions = "0.9, 0.10"
@@ -40,8 +43,9 @@ Test = "1"
 julia = "1.10"
 
 [extras]
+Geant4 = "559df036-b7a0-42fd-85df-7d5dd9d70f44"
 InteractiveUtils = "b77e0a4c-d291-57a0-90e8-8db25a27a240"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["InteractiveUtils", "Test"]
+test = ["Geant4", "InteractiveUtils", "Test"]
