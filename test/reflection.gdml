@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A volume with an off-centre daughter (a mark at (20, 0, 30)), placed twice: as is, and reflected
+     (scale z = -1) and rotated by 90 degrees about z. As in Geant4, the daughter of a physvol goes to
+     the mother as x -> R⁻¹ S x + position: the mark of the reflected placement is at (-200, -20, -30).
+     The volumes are named G4R_* to be unique in a Geant4 process. -->
+<gdml>
+  <materials>
+    <material name="G4R_Water" Z="1"><D value="1"/><atom value="1"/></material>
+  </materials>
+  <solids>
+    <box name="G4R_WorldBox" x="1000" y="1000" z="1000"/>
+    <box name="G4R_BodyBox" x="100" y="100" z="100"/>
+    <tube name="G4R_MarkTube" rmin="0" rmax="10" z="20" deltaphi="270" aunit="deg"/>
+  </solids>
+  <structure>
+    <volume name="G4R_Mark"><materialref ref="G4R_Water"/><solidref ref="G4R_MarkTube"/></volume>
+    <volume name="G4R_Body">
+      <materialref ref="G4R_Water"/><solidref ref="G4R_BodyBox"/>
+      <physvol><volumeref ref="G4R_Mark"/><position name="G4R_pm" x="20" z="30"/></physvol>
+    </volume>
+    <volume name="G4R_World">
+      <materialref ref="G4R_Water"/><solidref ref="G4R_WorldBox"/>
+      <physvol><volumeref ref="G4R_Body"/><position name="G4R_p1" x="200"/></physvol>
+      <physvol>
+        <volumeref ref="G4R_Body"/><position name="G4R_p2" x="-200"/><rotation name="G4R_r2" z="90" unit="deg"/>
+        <scale name="G4R_s2" x="1" y="1" z="-1"/>
+      </physvol>
+    </volume>
+  </structure>
+  <setup name="Default" version="1.0"><world ref="G4R_World"/></setup>
+</gdml>

@@ -124,9 +124,12 @@ Convert a Geant4 geometry into a Geom4hep one, with floating point type `T`. Req
 
 The solids, materials (with their elements and isotopes) and logical volumes are converted once
 and shared as in Geant4. Placements, replicas (along x, y, z and phi, and in rho for a `G4Tubs`)
-and parameterised volumes are expanded into placed daughters. The Geant4 solids without a Geom4hep equivalent (e.g.
-the twisted, scaled and reflected solids) are replaced, with a warning, by a [`Tessellated`](@ref)
-approximation built from the polyhedron Geant4 uses to draw them, or by a [`NoShape`](@ref) with
+and parameterised volumes are expanded into placed daughters. The reflected volumes (with a
+`G4ReflectedSolid`, from `G4ReflectionFactory`) are converted as the volume of the constituent solid
+placed with a reflection (a rotation matrix with determinant -1), as [`read_gdml`](@ref) reads a
+GDML `<physvol>` with a `<scale>`. The other Geant4 solids without a Geom4hep equivalent (e.g. the
+twisted and scaled solids) are replaced, with a warning, by a [`Tessellated`](@ref) approximation
+built from the polyhedron Geant4 uses to draw them, or by a [`NoShape`](@ref) with
 `tessellate=false`. Use [`world_volume`](@ref) to place a sub-volume in a world for the
 navigation.
 """

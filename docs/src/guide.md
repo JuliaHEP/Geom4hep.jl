@@ -60,6 +60,9 @@ t1 * t2     # composition
 
 Note the convention, the same as Geant4 and VecGeom use internally: the rotation `R` rotates points of
 the mother frame into the daughter frame, so the daughter appears rotated by the inverse of `R`.
+`R` can also be a reflection, an orthogonal matrix with determinant -1 (e.g.
+`RotMatrix3{T}(1, 0, 0, 0, 1, 0, 0, 0, -1)` for z → -z): the daughter, and its whole hierarchy, is
+then placed as its mirror image, as a GDML `<physvol>` with a `<scale>` of -1.
 
 ## Shapes
 
@@ -99,7 +102,7 @@ The Geant4 solids and their status in Geom4hep (✅ supported, ❌ not yet suppo
 | `G4Hype` | ✅ [`Hype`](@ref) | `hype` | |
 | `G4TwistedBox`, `G4TwistedTrd`, `G4TwistedTrap`, `G4TwistedTubs` | ❌ | `twistedbox`, ... | |
 | `G4ScaledSolid` | ❌ | `scaledSolid` | |
-| `G4ReflectedSolid` | ❌ | `reflectedSolid` | |
+| `G4ReflectedSolid` | ❌ | `reflectedSolid` | the reflected volumes (GDML `<physvol>` with a `<scale>`, `G4ReflectionFactory`) are placed with a reflection |
 
 The constructors:
 
@@ -251,7 +254,9 @@ world = read_gdml("cms2018.gdml", Float32)
 
 The materials, the shapes in the table of [supported shapes](@ref Supported-shapes), the booleans,
 the volumes, the physical volumes and the assemblies are read, with the units of the file converted to
-mm and radians. Solids that are not supported are replaced by [`NoShape`](@ref) with a warning, and
+mm and radians. A `<physvol>` with a `<scale>` (or `<scaleref>`) of -1 along some axes is a
+reflection, placed as in Geant4 (`G4Transform3D(R.inverse(), position) * G4Scale3D(sx, sy, sz)`) with
+a rotation matrix of determinant -1; other scalings are not supported (ignored, with a warning). Solids that are not supported are replaced by [`NoShape`](@ref) with a warning, and
 the booleans with such an operand are reduced to their valid operand (the first of a subtraction, or
 either one of a union), or are empty.
 
@@ -287,9 +292,14 @@ The solids of the table of [supported shapes](@ref Supported-shapes) are convert
 parameters, `G4Polycone` and `G4Polyhedra` with their z planes when they were given by them (by
 their (r, z) corners otherwise), the booleans with the placement of their second solid, and
 `G4MultiUnion` and `G4DisplacedSolid` as a [`MultiUnion`](@ref). `G4TessellatedSolid` is converted
-from its facets. The solids without an equivalent (the twisted, scaled and reflected solids) are
-approximated by a [`Tessellated`](@ref) made from the polyhedron Geant4 uses to draw them, with a
-warning, or replaced by [`NoShape`](@ref) with `tessellate=false`.
+from its facets. A logical volume with a `G4ReflectedSolid`, as made by `G4ReflectionFactory` for a
+reflected placement (e.g. a GDML `<physvol>` with a `<scale>` of -1), is converted exactly: as the
+volume of the constituent solid, placed with a reflection (a rotation matrix of determinant -1), so
+that the geometry is the one [`read_gdml`](@ref) reads from the same file. Its local frame is then
+the one of the constituent solid, not the reflected frame Geant4 uses. The other solids without an
+equivalent (the twisted and scaled solids, and the reflected solids used elsewhere, e.g. in a
+boolean) are approximated by a [`Tessellated`](@ref) made from the polyhedron Geant4 uses to draw
+them, with a warning, or replaced by [`NoShape`](@ref) with `tessellate=false`.
 
 The materials keep their elements, isotopes, density, state, temperature, pressure and mean
 excitation energy, so their radiation and interaction lengths are those of Geant4. The physical

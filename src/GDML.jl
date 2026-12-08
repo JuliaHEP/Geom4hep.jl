@@ -109,6 +109,7 @@ struct GDMLDicts{T<:AbstractFloat}
     volumes::Dict{String,Volume{T}}
     positions::Dict{String, Vector3{T}}
     rotations::Dict{String, RotXYZ{T}}
+    scales::Dict{String, Vector3{T}}
     quantities::Dict{String, Float64}
     constants::Dict{String, Float64}        # names usable in the expressions
     function GDMLDicts{T}() where T<:AbstractFloat
@@ -117,6 +118,7 @@ struct GDMLDicts{T<:AbstractFloat}
             Dict{String,Volume{T}}(),
             Dict{String, Vector3{T}}(),
             Dict{String, RotXYZ{T}}(),
+            Dict{String, Vector3{T}}(),
             Dict{String, Float64}(),
             Dict{String, Float64}()
         )
@@ -135,6 +137,8 @@ function fill_define!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                 positions[attrs["name"]] = _read_position(dicts, attrs)
             elseif elemname == "rotation"
                 rotations[attrs["name"]] = _read_rotation(dicts, attrs)
+            elseif elemname == "scale"
+                dicts.scales[attrs["name"]] = _read_scale(dicts, attrs)
             elseif elemname == "quantity"
                 u = get(attrs, "unit", "")
                 f = haskey(_material_units, u) ? _material_units[u] : haskey(_length_units, u) ? _length_units[u] :
@@ -144,7 +148,7 @@ function fill_define!(dicts::GDMLDicts{T}, element::XMLElement) where T<:Abstrac
                 dicts.constants[attrs["name"]] = _num(dicts, Float64, attrs["value"])
             elseif elemname == "expression"
                 dicts.constants[attrs["name"]] = _num(dicts, Float64, content(e))
-            elseif elemname in ("matrix", "scale")
+            elseif elemname == "matrix"
                 continue                         # e.g. tables of optical properties: not used
             else
                 @warn "GDML: define $elemname not yet supported" maxlog=1
@@ -561,6 +565,9 @@ function _read_rotation(dicts::GDMLDicts{T}, attrs::AbstractDict) where T
     unit = _unit(attrs, "unit", "rad")
     RotZYX{T}(_num(dicts, T, attrs, "z") * unit, _num(dicts, T, attrs, "y") * unit, _num(dicts, T, attrs, "x") * unit)
 end
+# <scale>: the missing components are 1 (as in G4GDMLRead::GetScale)
+_read_scale(dicts::GDMLDicts{T}, attrs::AbstractDict) where T =
+    Vector3{T}(_num(dicts, T, attrs, "x", 1), _num(dicts, T, attrs, "y", 1), _num(dicts, T, attrs, "z", 1))
 function _ref(dict::AbstractDict, ref::AbstractString, what::AbstractString)
     haskey(dict, ref) || throw(ArgumentError("GDML: $what \"$ref\" is not defined"))
     dict[ref]
@@ -572,11 +579,17 @@ end
 # (G4Transform3D(R.inverse(), position)), but the one of the second solid of a boolean is not
 # (G4Transform3D(R, position)): the transformation from the frame of the boolean to the one of the
 # solid has the rotation R for a physvol, and its inverse for a boolean (`boolean=true`).
+# The <scale> (or <scaleref>) of a physvol is a reflection: as in Geant4, the transformation from
+# the frame of the daughter to the one of the mother is G4Transform3D(R.inverse(), position) *
+# G4Scale3D(sx, sy, sz), and its inverse has the rotation S * R (S = diag(sx, sy, sz), S⁻¹ = S),
+# a matrix with determinant -1 for a reflection. Only the signs of the components are used: a
+# scaling (other than by ±1) of the daughter is not supported.
 function read_transformation(dicts::GDMLDicts{T}, element::XMLElement, prefix::AbstractString="";
                              boolean::Bool=false) where T
-    (; positions, rotations) = dicts
+    (; positions, rotations, scales) = dicts
     position = Vector3{T}(0,0,0)
     rotation = RotZYX{T}(0,0,0)
+    scale = Vector3{T}(1,1,1)
     pos, rot, posref, rotref = isempty(prefix) ? ("position", "rotation", "positionref", "rotationref") :
                                (prefix * "position", prefix * "rotation", prefix * "positionref", prefix * "rotationref")
     for c in child_nodes(element)
@@ -590,10 +603,17 @@ function read_transformation(dicts::GDMLDicts{T}, element::XMLElement, prefix::A
                 position = _ref(positions, attributes_dict(XMLElement(c))["ref"], "position")
             elseif cname == rotref
                 rotation = _ref(rotations, attributes_dict(XMLElement(c))["ref"], "rotation")
+            elseif isempty(prefix) && !boolean && cname == "scale"
+                scale = _read_scale(dicts, attributes_dict(XMLElement(c)))
+            elseif isempty(prefix) && !boolean && cname == "scaleref"
+                scale = _ref(scales, attributes_dict(XMLElement(c))["ref"], "scale")
             end
         end
     end
     R = RotMatrix3{T}(rotation)
+    all(s -> isapprox(abs(s), 1; atol=1e-9), scale) ||
+        @warn "GDML: scale $scale of a physvol: only reflections (±1) are supported, scaling ignored" maxlog=1
+    any(<(0), scale) && (R = RotMatrix3{T}(SDiagonal(sign.(scale)...) * R.mat))
     Transformation3D{T}(boolean ? R' : R, position)
 end
 

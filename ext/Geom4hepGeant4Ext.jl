@@ -4,6 +4,8 @@ module Geom4hepGeant4Ext
 
 using Geom4hep
 using Geom4hep: NoShape, Units
+using LinearAlgebra: I, det
+using StaticArrays: SMatrix
 import Geom4hep: from_geant4
 using Geant4
 using Geant4: CxxPtr, CxxRef, ConstCxxPtr, ConstCxxRef
@@ -14,12 +16,13 @@ struct Converter{T<:AbstractFloat}
     solids::Dict{Ptr{Cvoid},Any}
     materials::Dict{Ptr{Cvoid},Any}
     volumes::Dict{Ptr{Cvoid},Volume{T}}
+    reflections::Dict{Ptr{Cvoid},Transformation3D{T}}   # volumes with a G4ReflectedSolid: see _reflection
     tessellate::Bool
     approximated::Dict{String,Int}           # solids approximated by Tessellated, by type
     unsupported::Dict{String,Int}            # solids replaced by NoShape, by type
 end
 Converter{T}(tessellate::Bool) where T = Converter{T}(Dict{Ptr{Cvoid},Any}(), Dict{Ptr{Cvoid},Any}(),
-                                                     Dict{Ptr{Cvoid},Volume{T}}(), tessellate,
+                                                     Dict{Ptr{Cvoid},Volume{T}}(), Dict{Ptr{Cvoid},Transformation3D{T}}(), tessellate,
                                                      Dict{String,Int}(), Dict{String,Int}())
 
 _addr(p) = Ptr{Cvoid}(p.cpp_object)
@@ -288,6 +291,52 @@ function _mesh(::Type{T}, solid) where T
     Tessellated{T}(vertices, facets)
 end
 
+#---Reflections------------------------------------------------------------------------------------
+# A reflected volume (made by G4ReflectionFactory, e.g. for a GDML physvol with a <scale> -1) has a
+# G4ReflectedSolid: its constituent solid transformed by a reflection F (x_r = F x_o, with
+# HepGeom::ReflectZ3D from the factory), and its daughters are placed in the reflected frame. It is
+# converted exactly as a volume in the frame of the constituent solid (x_o), with the placements of
+# its daughters composed with F, and its own placements composed with F⁻¹: the placements then have
+# a reflection (a rotation matrix with determinant -1).
+#
+# G4ReflectedSolid is not wrapped by Geant4.jl: its members are read from the C++ object. As in
+# G4DisplacedSolid, its first member is the pointer to the constituent solid (read with the accessor
+# of G4DisplacedSolid), which is followed by the pointer to the HepGeom::Transform3D F (12 doubles,
+# xx, xy, xz, dx, yx, ...). The transformation is checked by comparing Inside of the reflected and
+# constituent solids at points of the extent of the constituent: when this fails, the solid is
+# approximated (see `_convert_solid`).
+
+# (constituent solid, frame transformation from the constituent frame to the reflected one) or nothing
+function _reflection(c::Converter{T}, solid) where T
+    cons = GetConstituentMovedSolid(CxxRef{G4DisplacedSolid}(solid))
+    cons == C_NULL && return nothing
+    base = Ptr{Ptr{Cvoid}}(solid.cpp_object)
+    k = findfirst(i -> unsafe_load(base, i) == _addr(cons), 2:8)        # after the vtable pointer
+    k === nothing && return nothing
+    p = unsafe_load(base, (2:8)[k] + 1)                                    # the next member
+    p == C_NULL && return nothing
+    m = unsafe_load(Ptr{NTuple{12,Float64}}(p))
+    F = SMatrix{3,3,Float64}(m[1], m[5], m[9], m[2], m[6], m[10], m[3], m[7], m[11])  # column-major
+    d = Vector3{Float64}(m[4], m[8], m[12])
+    (isapprox(F' * F, I; atol=1e-9) && isapprox(det(F), -1; atol=1e-9)) || return nothing
+    # x_r = F x_o + d, i.e. x_r = F (x_o - t) with t = -F⁻¹ d
+    frame = Transformation3D{T}(RotMatrix3{T}(F), Vector3{T}(-(F' * d)))
+    shape = convert_solid(c, cons)
+    _check_reflection(solid, cons, shape, F, d) || return nothing
+    shape, frame
+end
+
+function _check_reflection(solid, cons, shape, F, d; n=200)
+    lo, hi = extent(shape)
+    lo, hi = lo - (hi - lo) / 10, hi + (hi - lo) / 10
+    for _ in 1:n
+        po = lo + rand(3) .* (hi - lo)
+        pr = F * po + d
+        Inside(solid[], G4ThreeVector(pr...)) == Inside(cons[], G4ThreeVector(po...)) || return false
+    end
+    true
+end
+
 #---Volumes----------------------------------------------------------------------------------------
 """
     convert_volume(c, lv)
@@ -297,11 +346,27 @@ Geom4hep volume of a `G4LogicalVolume` (a pointer), with its daughters, converte
 function convert_volume(c::Converter{T}, lv) where T
     key = _addr(lv)
     haskey(c.volumes, key) && return c.volumes[key]
-    vol = Volume{T}(_name(lv[]), convert_solid(c, GetSolid(lv[])), convert_material(c, GetMaterial(lv[])))
+    solid = GetSolid(lv[])
+    refl = String(GetEntityType(solid[])) == "G4ReflectedSolid" ? _reflection(c, solid) : nothing
+    shape = refl === nothing ? convert_solid(c, solid) : refl[1]
+    vol = Volume{T}(_name(lv[]), shape, convert_material(c, GetMaterial(lv[])))
     c.volumes[key] = vol
-    _add_daughters!(c, vol, lv)
+    if refl === nothing
+        _add_daughters!(c, vol, lv)
+    else
+        frame = refl[2]
+        c.reflections[key] = inv(frame)
+        reflected = _add_daughters!(c, Volume{T}(vol.label, shape, vol.material), lv)
+        for d in reflected.daughters
+            place_daughter!(vol, d.transformation * frame, d.volume)
+        end
+    end
     vol
 end
+
+# Placement of the volume converted from `lv` (in the frame of its constituent solid if reflected)
+_frame(c::Converter{T}, lv, t::Transformation3D{T}) where T =
+    haskey(c.reflections, _addr(lv)) ? c.reflections[_addr(lv)] * t : t
 
 function _add_daughters!(c::Converter{T}, vol::Volume{T}, lv) where T
     for i in 0:Int(GetNoDaughters(lv[]))-1
@@ -311,7 +376,9 @@ function _add_daughters!(c::Converter{T}, vol::Volume{T}, lv) where T
         elseif IsReplicated(pv[])
             _add_replicas!(c, vol, pv)
         else
-            place_daughter!(vol, _placement(T, pv[]), convert_volume(c, GetLogicalVolume(pv[])))
+            lv_d = GetLogicalVolume(pv[])
+            daughter = convert_volume(c, lv_d)
+            place_daughter!(vol, _frame(c, lv_d, _placement(T, pv[])), daughter)
         end
     end
     vol
@@ -333,13 +400,13 @@ function _add_replicas!(c::Converter{T}, vol::Volume{T}, pv) where T
         daughter = convert_volume(c, lv)
         u = axis == kXAxis ? Vector3{T}(1,0,0) : axis == kYAxis ? Vector3{T}(0,1,0) : Vector3{T}(0,0,1)
         for i in 0:n-1
-            place_daughter!(vol, Transformation3D{T}(one(RotMatrix3{T}), u * T(-width * (n - 1) / 2 + width * i)), daughter)
+            place_daughter!(vol, _frame(c, lv, Transformation3D{T}(one(RotMatrix3{T}), u * T(-width * (n - 1) / 2 + width * i))), daughter)
         end
     elseif axis == kPhi
         daughter = convert_volume(c, lv)
         for i in 0:n-1
             sϕ, cϕ = sincos(-(offset + width * (i + 0.5)))       # frame rotation: rotateZ(ϕ)
-            place_daughter!(vol, Transformation3D{T}(RotMatrix3{T}(cϕ, sϕ, 0, -sϕ, cϕ, 0, 0, 0, 1), Vector3{T}(0,0,0)), daughter)
+            place_daughter!(vol, _frame(c, lv, Transformation3D{T}(RotMatrix3{T}(cϕ, sϕ, 0, -sϕ, cϕ, 0, 0, 0, 1), Vector3{T}(0,0,0))), daughter)
         end
     elseif axis == kRho && String(GetEntityType(GetSolid(lv[])[])) == "G4Tubs"
         s = _as(G4Tubs, GetSolid(lv[]))

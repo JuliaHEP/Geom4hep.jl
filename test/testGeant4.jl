@@ -6,6 +6,7 @@ using Test, Geom4hep
 using Geant4
 using Geant4.SystemOfUnits: deg, GeV
 using Geom4hep: kInside, kSurface, extent
+using LinearAlgebra: det
 
 const G4P = G4ThreeVector
 const G4Rot = G4RotationMatrix
@@ -188,6 +189,48 @@ g4v2(ps) = (v = StdVector{CLHEP!Hep2Vector}(); for (a, b) in ps push!(v, CLHEP!H
         @test from_geant4(GetLogicalVolume(g4world)[], Float32) isa Volume{Float32}
         @test world_volume(cal).daughters[1].volume.label == "G4T_Cal"
         @test_throws ArgumentError from_geant4("G4T_NoSuchVolume")
+    end
+
+    @testset "Reflections" begin
+        # reflection.gdml read by Geant4 (the reflected placement makes a G4ReflectedSolid, with
+        # G4ReflectionFactory): converted exactly, as read_gdml reads it, and as G4Navigator
+        # locates points (in the frame of the reflected solid: z reflected)
+        file = joinpath(@__DIR__, "reflection.gdml")
+        parser = g4k(G4GDMLParser())
+        SetOverlapCheck(parser, false)
+        Read(parser, file, false)
+        g4world = GetWorldVolume(parser, "Default")
+        world = @test_logs from_geant4(g4world)                        # no warnings: nothing approximated
+        gdml = read_gdml(file)
+        @test [det(Matrix(d.transformation.rotation)) for d in world.daughters] ≈ [1, -1]
+        @test world.daughters[2].volume.shape isa Box                # the constituent solid, not tessellated
+        function locate(vol, p)
+            for d in vol.daughters
+                q = d.transformation * p
+                inside(d.volume.shape, q) == kInside && return locate(d.volume, q)
+            end
+            vol, p
+        end
+        nav = G4Navigator()
+        SetWorldVolume(nav, g4world)
+        nbad, ngdml, seen = 0, 0, Set{Tuple{String,Bool}}()
+        for _ in 1:20000
+            p = (rand(3) .- 0.5) .* [600, 200, 200]
+            vol, q = locate(world, Point3{Float64}(p...))
+            gvol, gq = locate(gdml, Point3{Float64}(p...))
+            ngdml += replace(vol.label, "_refl" => "") != gvol.label || maximum(abs.(q - gq)) > 1e-9   # G4ReflectionFactory names
+            pv = LocateGlobalPointAndSetup(nav, G4P(p...), ConstCxxPtr{G4ThreeVector}(C_NULL), false, true)
+            lp = TransformPoint(GetGlobalToLocalTransform(nav), G4P(p...))
+            Int(Inside(GetSolid(GetLogicalVolume(pv[])[])[], lp)) == 1 && continue      # on a surface
+            name = String(GetName(GetLogicalVolume(pv[])[]))
+            reflected = p[1] < 0 && name != "G4R_World"
+            push!(seen, (replace(name, "_refl" => ""), reflected))
+            nbad += vol.label != name ||
+                    maximum(abs.(q - Vector3{Float64}(x(lp), y(lp), reflected ? -z(lp) : z(lp)))) > 1e-9
+        end
+        @test nbad == 0
+        @test ngdml == 0
+        @test issubset([("G4R_Mark", false), ("G4R_Mark", true), ("G4R_Body", true)], seen)
     end
 end
 

@@ -64,8 +64,11 @@ end
 # Compose
 # (most placements are translations: the parts that are identities are not multiplied, which gives the
 # same results, as multiplying by an exact identity is exact)
+# The rotations are multiplied as matrices: the product of two RotMatrix of Rotations.jl computes
+# the third column as the cross product of the first two, which is wrong for a reflection (a
+# placement with a rotation matrix of determinant -1, e.g. a GDML physvol with a <scale> -1).
 @inline function Base.:*(t1::Transformation3D{T}, t2::Transformation3D{T}) where T<:AbstractFloat
-    rot = t1.has_rot ? (t2.has_rot ? t1.rotation * t2.rotation : t1.rotation) : t2.rotation
+    rot = t1.has_rot ? (t2.has_rot ? RotMatrix3{T}(t1.rotation.mat * t2.rotation.mat) : t1.rotation) : t2.rotation
     tra = t1.has_trans ? (t2.has_rot ? (t1.translation' * t2.rotation)' : t1.translation) + t2.translation : t2.translation
     Transformation3D{T}(rot, tra, t1.has_rot | t2.has_rot, t1.has_trans | t2.has_trans)
 end

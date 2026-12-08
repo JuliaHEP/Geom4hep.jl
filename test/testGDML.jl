@@ -185,6 +185,25 @@ end
     @test inside(vols["Slot"].volume.shape, t * Point3{T}(80cos(π / 6), 80sin(π / 6), 200)) == Geom4hep.kOutside
 end
 
+@testset "GDML reflections{$T}" for T in (Float64, Float32)
+    # reflection.gdml: a body with a mark (a tube segment without the quadrant x > 0, y < 0) at
+    # (20, 0, 30), placed at x = 200, and at x = -200 reflected (scale z = -1) and rotated by 90° about
+    # z (x -> R⁻¹ S x + position, with R⁻¹ = RotZ(-90°))
+    w = @test_logs read_gdml(joinpath(@__DIR__, "reflection.gdml"), T)        # no warnings
+    t1, t2 = w.daughters[1].transformation, w.daughters[2].transformation
+    @test det(Matrix(t1.rotation)) ≈ 1 && det(Matrix(t2.rotation)) ≈ -1
+    model, index = close_geometry(w; with_index=true)
+    label(p) = index.volumes[locate(model, Point3{T}(p...)).volume].label
+    @test label((225, 5, 38)) == "G4R_Mark" && label((225, -5, 30)) == "G4R_Body"      # not reflected
+    # reflected: the mark local point (5, 5, 8) is at (-195, -25, -38), and (5, -5, 0) (in the
+    # missing quadrant) at (-205, -25, -30)
+    @test label((-195, -25, -38)) == "G4R_Mark" && label((-205, -25, -30)) == "G4R_Body"
+    @test label((-195, -25, 38)) == "G4R_Body"                                         # where it would be without the reflection
+    s = locate(model, Point3{T}(-195, -25, -38))
+    @test s.tolocal * Point3{T}(-195, -25, -38) ≈ Point3{T}(5, 5, 8)                  # composed transformations
+    @test det(Matrix(s.tolocal.rotation)) ≈ -1
+end
+
 @testset "GDML multiUnion{$T}" for T in (Float64, Float32)
     # nodes placed as the second solid of a boolean (G4Transform3D(R, position)): a slot rotated by 30°
     # about z runs along (cos 30°, sin 30°)
