@@ -267,6 +267,40 @@ materials of a single element, compounds (`<composite>`), mixtures of elements a
 (`<MEE>`), in the units of the file. Elements and materials that are referenced but not defined in
 the file are taken from the NIST data (e.g. `G4_AIR` or `Fe`).
 
+## From Geant4
+
+With [Geant4.jl](https://github.com/JuliaHEP/Geant4.jl) loaded, [`from_geant4(volume, T)`](@ref
+from_geant4) converts a Geant4 geometry in memory, the whole world or a part of it, into a Geom4hep
+volume hierarchy:
+
+```julia
+using Geant4, Geom4hep
+app = G4JLApplication(; detector=MyDetector(), ...)
+configure(app); initialize(app)
+world = from_geant4(Geant4.GetWorldVolume())      # the world of the application
+calo = from_geant4("Calorimeter", Float32)         # a logical volume, by name
+```
+
+The argument is a physical volume (its own placement is ignored), a logical volume, or the name of a
+logical volume. Each solid, material and logical volume is converted once, and shared as in Geant4.
+The solids of the table of [supported shapes](@ref Supported-shapes) are converted with their
+parameters, `G4Polycone` and `G4Polyhedra` with their z planes when they were given by them (by
+their (r, z) corners otherwise), the booleans with the placement of their second solid, and
+`G4MultiUnion` and `G4DisplacedSolid` as a [`MultiUnion`](@ref). `G4TessellatedSolid` is converted
+from its facets. The solids without an equivalent (the twisted, scaled and reflected solids) are
+approximated by a [`Tessellated`](@ref) made from the polyhedron Geant4 uses to draw them, with a
+warning, or replaced by [`NoShape`](@ref) with `tessellate=false`.
+
+The materials keep their elements, isotopes, density, state, temperature, pressure and mean
+excitation energy, so their radiation and interaction lengths are those of Geant4. The physical
+volumes are expanded into placed daughters: `G4PVPlacement`; replicas along x, y and z, in phi and
+in rho (of a `G4Tubs`); and parameterised volumes, with the transformation, solid and material that
+the parameterisation computes for each copy (the copies with the same shape and material share
+their volume).
+
+Use [`world_volume`](@ref) to place a converted sub-volume in a world, and
+[`close_geometry`](@ref) to navigate it.
+
 ## Geometry model and navigation
 
 ### Closing the geometry

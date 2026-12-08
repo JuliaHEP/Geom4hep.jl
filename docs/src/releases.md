@@ -1,5 +1,13 @@
 # Release Notes
 
+## Unreleased
+- New features:
+    - `from_geant4` (extension `Geom4hepGeant4Ext`, with `using Geant4`): converts a Geant4
+      geometry in memory, the world or a sub-volume (a physical or logical volume, or the name of a
+      logical volume), into a Geom4hep volume hierarchy, with its solids, materials, placements,
+      replicas and parameterised volumes. The solids without an equivalent are approximated by a
+      `Tessellated` from their Geant4 polyhedron.
+
 ## 0.3.0 - 02-12-2026
 - Breaking changes:
     - The tree-based navigators are removed (`TrivialNavigator`, `BVHNavigator`, `NavigatorState`,

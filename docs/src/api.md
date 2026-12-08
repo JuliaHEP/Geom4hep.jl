@@ -91,6 +91,7 @@ place_daughter!
 Assembly
 world_volume
 read_gdml
+from_geant4
 ```
 
 ## Geometry model and navigation

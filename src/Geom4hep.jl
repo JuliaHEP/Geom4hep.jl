@@ -11,7 +11,7 @@ export Transformation3D, RotMatrix3, RotXYZ, one, isone, transform, hasrotation,
 export PlacedVolume, Volume, Assembly, place_daughter!, draw, draw!, draw_distance_to_in, draw_distance_to_out, world_volume, children
 export AABB, area, volume, BVHParam, build_bvh, BVH, pvolindices
 export tolerance, push_tolerance
-export read_gdml
+export read_gdml, from_geant4
 export GeometryModel, ShapeRef, close_geometry, shape_call
 export NavState, locate, compute_step, in_world, material_index, xray
 export coordinates, faces, normals, mesh, shape_to_mesh, csg_mesh
@@ -110,5 +110,26 @@ Figure with the points where random rays from inside `shape` leave it (a test of
 [`distance_to_out`](@ref)). Requires a Makie backend.
 """
 function draw_distance_to_out end
+
+"""
+    from_geant4(volume, T=Float64; tessellate=true) -> Volume{T}
+
+Convert a Geant4 geometry into a Geom4hep one, with floating point type `T`. Requires Geant4.jl
+(`using Geant4`). `volume` is the top volume of the hierarchy to convert:
+- a physical volume (`G4VPhysicalVolume` or a pointer to it), e.g. the world volume
+  `Geant4.GetWorldVolume()` of an initialized application, or a volume deeper in the hierarchy;
+  its own placement is ignored;
+- a logical volume (`G4LogicalVolume` or a pointer to it);
+- the name of a logical volume, looked up in the `G4LogicalVolumeStore`.
+
+The solids, materials (with their elements and isotopes) and logical volumes are converted once
+and shared as in Geant4. Placements, replicas (along x, y, z and phi, and in rho for a `G4Tubs`)
+and parameterised volumes are expanded into placed daughters. The Geant4 solids without a Geom4hep equivalent (e.g.
+the twisted, scaled and reflected solids) are replaced, with a warning, by a [`Tessellated`](@ref)
+approximation built from the polyhedron Geant4 uses to draw them, or by a [`NoShape`](@ref) with
+`tessellate=false`. Use [`world_volume`](@ref) to place a sub-volume in a world for the
+navigation.
+"""
+function from_geant4 end
 
 end # module
