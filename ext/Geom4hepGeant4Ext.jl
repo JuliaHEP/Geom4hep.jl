@@ -26,6 +26,8 @@ _addr(p) = Ptr{Cvoid}(p.cpp_object)
 _ptr(x::Union{CxxPtr,ConstCxxPtr}) = x
 _ptr(x) = CxxPtr(x)                          # an object or a reference
 _name(x) = String(GetName(x))
+_vec(v::Union{CxxRef,ConstCxxRef}) = v[]        # a std::vector returned by reference (not iterable in Julia 1.10)
+_vec(v) = v
 _count!(d, k) = (d[k] = get(d, k, 0) + 1)
 _doubles(p, n) = copy(unsafe_wrap(Array, Ptr{Float64}(p.cpp_object), n))   # a C++ array of doubles
 
@@ -212,15 +214,15 @@ function _convert_solid(c::Converter{T}, solid) where T
         s = _as(G4Hype, solid)
         Hype{T}(GetInnerRadius(s), GetOuterRadius(s), GetInnerStereo(s), GetOuterStereo(s), GetZHalfLength(s))
     elseif type == "G4Tet"
-        vs = GetVertices(_as(G4Tet, solid))
+        vs = _vec(GetVertices(_as(G4Tet, solid)))
         Tet{T}((Point3{Float64}(x(v), y(v), z(v)) for v in vs)...)
     elseif type == "G4GenericTrap"
         s = _as(G4GenericTrap, solid)
-        GenericTrap{T}(GetZHalfLength(s), [(x(v), y(v)) for v in GetVertices(s)])
+        GenericTrap{T}(GetZHalfLength(s), [(x(v), y(v)) for v in _vec(GetVertices(s))])
     elseif type == "G4ExtrudedSolid"
         s = _as(G4ExtrudedSolid, solid)
-        polygon = [(x(v), y(v)) for v in GetPolygon(s)]
-        sections = [(fZ(zs), (x(fOffset(zs)), y(fOffset(zs))), fScale(zs)) for zs in GetZSections(s)]
+        polygon = [(x(v), y(v)) for v in _vec(GetPolygon(s))]
+        sections = [(fZ(zs), (x(fOffset(zs)), y(fOffset(zs))), fScale(zs)) for zs in _vec(GetZSections(s))]
         ExtrudedSolid{T}(polygon, sections)
     elseif type == "G4TessellatedSolid"                      # its facets are those of its polyhedron
         _mesh(T, solid)
