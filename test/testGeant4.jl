@@ -170,8 +170,9 @@ g4v2(ps) = (v = StdVector{CLHEP!Hep2Vector}(); for (a, b) in ps push!(v, CLHEP!H
         nav = G4Navigator()
         SetWorldVolume(nav, CxxPtr(g4world))
         nbad, seen = 0, Set{String}()
-        for _ in 1:20000
-            p = (rand(3) .- 0.5) .* 200
+        for i in 1:20000
+            # every other point near the small parameterised cells (5 boxes of 8 mm, 0.03% of the world)
+            p = (rand(3) .- 0.5) .* (isodd(i) ? [200, 200, 200] : [64, 24, 24])
             pv = LocateGlobalPointAndSetup(nav, G4P(p...), ConstCxxPtr{G4ThreeVector}(C_NULL), false, true)
             lp = TransformPoint(GetGlobalToLocalTransform(nav), G4P(p...))
             Int(Inside(GetSolid(GetLogicalVolume(pv[])[])[], lp)) == 1 && continue      # on a surface
