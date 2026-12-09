@@ -26,7 +26,9 @@ using Random
         @test isbitstype(typeof(seg2))
         @test all(extent(cap) .≈ (Point3{T}(-25, -25, 0), Point3{T}(25, 25, 50)))
         @test all(extent(band) .≈ (Point3{T}(-50, -50, -50cos(π/4)), Point3{T}(50, 50, 50cos(π/4))))
-        @test all(extent(low) .≈ (Point3{T}(-50sin(2π/3), -50sin(2π/3), 50cos(11π/12)), Point3{T}(50sin(2π/3), 50sin(2π/3), -20)))
+        # tight in ϕ: ϕ in [π/4, 5π/4]
+        @test all(extent(low) .≈ (Point3{T}(-50sin(2π/3), -50sin(2π/3)sin(π/4), 50cos(11π/12)), Point3{T}(50sin(2π/3)cos(π/4), 50sin(2π/3), -20)))
+        @test all(extent(seg) .≈ (Point3{T}(0, 0, -50), Point3{T}(50, 50, 50)))
     end
 
     @testset "inside" begin
@@ -100,6 +102,45 @@ using Random
         # a large shell in single precision: the entry through the outer sphere, not the exit of the hole
         big = Sphere{T}(0.001, 1000, 0, 2π, 0, π)
         @test distance_to_in(big, Point3{T}(-3000, 0.0005, 0), vx) ≈ 2000 rtol = 1e-6
+    end
+    @testset "segment of a large sphere" begin
+        # a flat mirror of the LHCb RICH1: a 6 mm thick segment of 45 × 37 cm of a sphere of 2.65 km
+        d = π/180
+        args = (2654100, 2654106, -0.0047492828268044d, 0.00949856565360501d, 89.996006284901d, 0.007987430197998d)
+        mirror = Sphere{T}(args...)
+        lo, hi = extent(mirror)
+        @test hi[2] - lo[2] < 441 && hi[3] - lo[3] < 371 && lo[1] > 2654099   # tight box of the segment
+        @test Geom4hep.recenter(Sphere{T}(40, 50, 0, π/2)) == (Sphere{T}(40, 50, 0, π/2), zero(Vector3{T}))
+        shifted, o = Geom4hep.recenter(mirror)
+        @test shifted.shifted && all(abs.(o - Vector3{T}(2654103, 0, 0)) .< 1)
+        lo, hi = extent(shifted)                                             # around the origin
+        @test all(lo .< Point3{T}(-3, -220, -185)) && all(hi .> Point3{T}(3, 220, 185)) && all(abs.(lo) .< 226) && all(abs.(hi) .< 226)
+        # the shifted sphere against the same sphere in Float64 (reference)
+        ref = Sphere{Float64}(Sphere{Float64}(args...), -Vector3{Float64}(o))
+        x₀ = T(Float64(mirror.rmin) - Float64(o[1]))                         # the inner sphere on the axis
+        for p in (Point3{T}(x₀ + 3, 0, 0), Point3{T}(x₀ + 2.5, 100, -50), Point3{T}(x₀ - 1, 200, 180), Point3{T}(x₀ + 3, 230, 0))
+            @test inside(shifted, p) == inside(ref, Point3{Float64}(p))
+        end
+        @test inside(shifted, Point3{T}(x₀, 0, 0)) == kSurface
+        @test normal(shifted, Point3{T}(x₀, 0, 0)) ≈ Vector3{T}(-1, 0, 0) atol=1e-3
+        @test normal(shifted, Point3{T}(x₀ + 6, 0, 0)) ≈ Vector3{T}(1, 0, 0) atol=1e-3
+        rng = MersenneTwister(1)
+        errs, errs_out = Float64[], Float64[]
+        for i in 1:2000
+            dir = normalize(Vector3{T}(1, 0.3randn(rng), 0.3randn(rng)))
+            target = Point3{T}(x₀, 200 * (2rand(rng) - 1), 170 * (2rand(rng) - 1))
+            p = target - T(50 + 450rand(rng)) * dir
+            dref = distance_to_in(ref, Point3{Float64}(p), Vector3{Float64}(dir))
+            isfinite(dref) || continue
+            dist = distance_to_in(shifted, p, dir)
+            push!(errs, abs(dist - dref))
+            # crossing the mirror, from the entry point
+            oref = distance_to_out(ref, Point3{Float64}(p) + dref * Vector3{Float64}(dir), Vector3{Float64}(dir))
+            push!(errs_out, abs(distance_to_out(shifted, p + dist * dir, dir) - oref))
+        end
+        @test length(errs) > 1000
+        @test maximum(errs_out) < Geom4hep.tolerance(T)
+        @test maximum(errs) < Geom4hep.tolerance(T)
     end
     @testset "normals" begin
         @test normal(orb, Point3{T}(50, 0, 0)) ≈ vx

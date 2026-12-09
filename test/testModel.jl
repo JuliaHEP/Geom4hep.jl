@@ -198,6 +198,42 @@ end
     end
 end
 
+@testset "Segments of large spheres{$T}" for T in (Float64, Float32)
+    # A flat mirror of the LHCb RICH1 (a 6 mm thick segment of a sphere of 2.65 km), placed alone and
+    # as a boolean component, with values representable in Float32: the Float32 model must agree with
+    # the Float64 one, which needs the frame of the segment to be moved near it (see `recenter`)
+    d = π/180
+    args = Float64.(Float32.((2654100, 2654106, -0.0047492828268044d, 0.00949856565360501d, 89.996006284901d, 0.007987430197998d)))
+    function model(F)
+        mat = Material{F}("mat"; density=1)
+        world = Volume{F}("world", Box{F}(3000, 3000, 3000), mat)
+        mirror = Sphere{F}(args...)
+        t = Transformation3D{F}(-186.5, 219, 2654103, 0, -π/2, 0)
+        place_daughter!(world, t, Volume{F}("mirror", mirror, mat))
+        cut = BooleanIntersection(mirror, Box{F}(100, 100, 100), Transformation3D{F}(2654103, 0, 0))
+        place_daughter!(world, Transformation3D{F}(-186.5, -500, 2654103, 0, -π/2, 0), Volume{F}("cut", cut, mat))
+        return close_geometry(world)
+    end
+    m, m64 = model(T), model(Float64)
+    @test all(p -> norm(p.transformation.translation) < 1000, m.placements)      # frames near the segments
+    rng = MersenneTwister(2)
+    nhit, maxerr = 0, 0.0
+    for i in 1:500, y in (219, -500)
+        dir = normalize(Vector3{Float64}(0.2randn(rng), 0.2randn(rng), -1))
+        target = Point3{Float64}(-186.5 + 150(2rand(rng) - 1), y + 150(2rand(rng) - 1), 0)
+        p = target - 400 * dir
+        s, s64 = locate(m, Point3{T}(p)), locate(m64, p)
+        step, s = compute_step(m, s, Point3{T}(p), Vector3{T}(dir), T(1e4))
+        step64, s64 = compute_step(m64, s64, p, dir, 1e4)
+        step64 < 1e4 || continue
+        nhit += 1
+        @test s.volume == s64.volume
+        maxerr = max(maxerr, abs(step - step64))
+    end
+    @test nhit > 200
+    @test maxerr < 1e-3
+end
+
 @testset "Navigator{$T}" for T in (Float64, Float32)
     mat   = Material{T}("vacuum"; density=0)
     world = Volume{T}("world", Box{T}(100, 100, 100), mat)
