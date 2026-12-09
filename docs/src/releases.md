@@ -1,6 +1,6 @@
 # Release Notes
 
-## Unreleased
+## 0.3.1 - 09-12-2026
 - New features:
     - `from_geant4` (extension `Geom4hepGeant4Ext`, with `using Geant4`): converts a Geant4
       geometry in memory, the world or a sub-volume (a physical or logical volume, or the name of a
@@ -10,10 +10,30 @@
       their Geant4 polyhedron.
     - `read_gdml` reads the `<scale>` (and `<scaleref>`) of a `<physvol>`: a reflection, placed with a
       rotation matrix of determinant -1 (it was ignored).
+    - `Sphere` has an optional centre (keyword `center`), and `recenter(s)` moves the frame of a
+      small segment of a large sphere onto the segment. `close_geometry` recenters such segments,
+      and the boolean shapes far from their origin, adjusting the placements, daughters, CSG
+      components, bounding boxes and BVHs. The `extent` of a sphere segment is tight in ϕ and θ.
+    - `examples/GPUCheck.jl`: check of the CUDA path on NVIDIA GPUs, with X-ray images of CMS 2018,
+      LHCb and a world with all the shapes, on the CPU and with CUDA, in Float32 and Float64
+      (compile time, PTX size, times, differing pixels, and the registers, stack frame and spills of
+      the kernel reported by ptxas).
 - Fixes:
+    - Float32 precision of segments of very large spheres: the flat mirrors of LHCb RICH1 (6 mm
+      thick segments of spheres with radii of 0.6–2.7 km, whose frame origin is the centre) had
+      their local coordinates rounded to 0.25 mm, and 7% of the optical photons were lost.
+    - `Tube` `distance_to_out`: a direction along z with |dz| one ulp above 1 (from the rotations of
+      placements) returned 0 from inside the tube; rays along z were stuck in the CMS endcaps until
+      the step limit.
+    - Metal: the `Torus` `distance_to_in` shortcut no longer adds an exit to the loop (Apple's Metal
+      compiler ran out of memory on the X-ray kernel of the full CMS geometry), and `Tessellated`
+      (and `Tet`, `GenericTrap`, `ExtrudedSolid`) compares the winding with `T(2π)`: the kernels
+      did not compile on Metal (Float64 constant).
     - The composition of two `Transformation3D` multiplies the rotation matrices: the product of
       `RotMatrix` of Rotations.jl, which computes the third column as a cross product, lost the
       reflections.
+    - `examples/cms2018.gdml`: fixed the union `MBSLPhiGas`, the overlaps of `MBWheel` and `MB`,
+      and the world polycone.
 
 ## 0.3.0 - 02-12-2026
 - Breaking changes:
