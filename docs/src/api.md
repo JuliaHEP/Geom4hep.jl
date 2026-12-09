@@ -97,6 +97,7 @@ from_geant4
 ## Geometry model and navigation
 ```@docs
 close_geometry
+Geom4hep.recenter
 GeometryModel
 ShapeRef
 shape_call
