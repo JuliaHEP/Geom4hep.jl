@@ -112,7 +112,7 @@ extent(::FlatNoShape{T}) where T = (zero(Point3{T}), zero(Point3{T}))
 Flat representation of a geometry, built with [`close_geometry`](@ref). `D` is 1 if the model has
 boolean (CSG) shapes, 0 otherwise. Use `Adapt.adapt(backend, model)` to move it to a GPU.
 """
-struct GeometryModel{T<:AbstractFloat, D, S<:Tuple, VV, VP, VM, VN, VI, VC, VZ, VG, VF, VK, VO}
+struct GeometryModel{T<:AbstractFloat, D, S<:Tuple, VV, VP, VM, VN, VI, VC, VZ, VG, VF, VK, VO, ND}
     shapes::S                     # tuple of arrays, one per kind of shape
     volumes::VV                   # FlatVolume
     placements::VP                # FlatPlacement{T}
@@ -125,19 +125,26 @@ struct GeometryModel{T<:AbstractFloat, D, S<:Tuple, VV, VP, VM, VN, VI, VC, VZ, 
     facets::VF                    # TessFacet{T}: facets of tessellated shapes
     csg_components::VK            # CSGComponent{T}: components of boolean shapes
     csg_program::VO               # Int32: programs of boolean shapes
+    navdepth::ND                  # Val(N): depth of the volume hierarchy, the length of the paths of
+                                  # the NavStates (they are copied at each navigation call on GPUs)
 end
 
 function GeometryModel{T,D}(shapes::S, volumes::VV, placements::VP, materials::VM, bvhnodes::VN, bvhindices::VI,
-                            cones::VC, zoffsets::VZ, pgons::VG, facets::VF, csg_components::VK, csg_program::VO) where {T,D,S,VV,VP,VM,VN,VI,VC,VZ,VG,VF,VK,VO}
-    GeometryModel{T,D,S,VV,VP,VM,VN,VI,VC,VZ,VG,VF,VK,VO}(shapes, volumes, placements, materials, bvhnodes, bvhindices,
-                                                          cones, zoffsets, pgons, facets, csg_components, csg_program)
+                            cones::VC, zoffsets::VZ, pgons::VG, facets::VF, csg_components::VK, csg_program::VO,
+                            navdepth::ND=Val(MAX_NAV_DEPTH)) where {T,D,S,VV,VP,VM,VN,VI,VC,VZ,VG,VF,VK,VO,ND<:Val}
+    GeometryModel{T,D,S,VV,VP,VM,VN,VI,VC,VZ,VG,VF,VK,VO,ND}(shapes, volumes, placements, materials, bvhnodes, bvhindices,
+                                                             cones, zoffsets, pgons, facets, csg_components, csg_program,
+                                                             navdepth)
 end
+
+"Maximum depth of the volume hierarchy of `model` (the world is at depth 0), as `Val(N)`."
+@inline nav_depth(m::GeometryModel) = m.navdepth
 
 function Adapt.adapt_structure(to, m::GeometryModel{T,D}) where {T,D}
     GeometryModel{T,D}(map(a -> adapt(to, a), m.shapes), adapt(to, m.volumes), adapt(to, m.placements),
                        adapt(to, m.materials), adapt(to, m.bvhnodes), adapt(to, m.bvhindices),
                        adapt(to, m.cones), adapt(to, m.zoffsets), adapt(to, m.pgons), adapt(to, m.facets),
-                       adapt(to, m.csg_components), adapt(to, m.csg_program))
+                       adapt(to, m.csg_components), adapt(to, m.csg_program), m.navdepth)
 end
 
 function Base.show(io::IO, m::GeometryModel{T,D}) where {T,D}
