@@ -1,5 +1,20 @@
 # Release Notes
 
+## 0.3.2 - 14-12-2026
+- Improvements:
+    - Smaller stack per thread on GPUs. For the LHCb RICH1 optical photons of G4Examples.jl on a
+      Tesla T4, together with changes in the tracer of the example, the stack goes from 6.9 to
+      4.9 KB per thread, and the kernel takes 1.7–2.1 µs per photon instead of 3.1–4.0 µs:
+        - `NavState{T,N}`: the path has the length of the depth of the volume hierarchy of the
+          model (9 for the LHCb RICH1) instead of `MAX_NAV_DEPTH` (24). `close_geometry` computes
+          the depth and stores it as `Val(N)` in the new `navdepth` field of `GeometryModel`
+          (`nav_depth(model)`). `MAX_NAV_DEPTH` remains the largest depth supported.
+        - The boolean shape functions that are not inlined take the model and the `FlatCSG`
+          record separately, behind inlined wrappers with the same API, so they no longer copy
+          the model (about 600 bytes on GPUs) at each call.
+    - `NavState` and `GeometryModel` have a new type parameter (the depth of the navigation path).
+      Only code that names these types with all their parameters needs to change.
+
 ## 0.3.1 - 09-12-2026
 - New features:
     - `from_geant4` (extension `Geom4hepGeant4Ext`, with `using Geant4`): converts a Geant4
