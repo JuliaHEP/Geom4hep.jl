@@ -13,7 +13,16 @@
 #   Each primitive function is called from a few places only, so the size of the generated code does
 #   not depend on the nesting of the boolean shapes.
 
-"A boolean shape of a GeometryModel (view of a `FlatCSG` record)."
+"""
+A boolean shape of a GeometryModel (view of a `FlatCSG` record).
+
+The functions of the boolean shapes that are not inlined take the model and the record separately
+(`_csg_f(model, csg, ...)`, called by an inlined `f(c::CSGShape, ...)`): a `CSGShape` contains a
+copy of the model (the descriptors of all its arrays, about 600 bytes on GPUs), which would
+otherwise be copied to the stack of the GPU threads at each call, as an argument passed by reference.
+Inside them, `c` is rebuilt and only used through its fields or inlined functions, so the compiler
+does not store it.
+"""
 struct CSGShape{T,M} <: AbstractShape{T}
     model::M
     csg::FlatCSG{T}
@@ -47,7 +56,9 @@ end
 @inline _has_fast_exit(c::CSGShape) = _is_subchain(c) || (c.csg.ncomp == 2 && _pair_op(c) == CSG_INTERSECTION)
 
 # The point is inside the shape (otherwise the result is -1 or meaningless, as for the primitives)
-function _fast_distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T where T
+@inline _fast_distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T}) where T = _csg__fast_distance_to_out(c.model, c.csg, point, dir)
+function _csg__fast_distance_to_out(model::M, csg::FlatCSG{T}, point::Point3{T}, dir::Vector3{T})::T where {T,M}
+    c = CSGShape{T,M}(model, csg)
     subtraction = _is_subchain(c)
     invdir = inv.(dir)
     dist = T(Inf)
@@ -74,7 +85,9 @@ end
                                                 v -> inside(_component(c, v - 1).aabb, p))
 
 # Inside any component: inside; on the surface of one: surface (as the evaluation of the program)
-function _union_inside(c::CSGShape{T}, point::Point3{T})::Int64 where T
+@inline _union_inside(c::CSGShape{T}, point::Point3{T}) where T = _csg__union_inside(c.model, c.csg, point)
+function _csg__union_inside(model::M, csg::FlatCSG{T}, point::Point3{T})::Int64 where {T,M}
+    c = CSGShape{T,M}(model, csg)
     surface = false
     v, it = _comp_at(c, point, bvh_start(c.csg.bvh))
     while v != 0
@@ -90,7 +103,9 @@ end
 # From a probe point outside the union, a lower bound of the distance to enter it: the smallest
 # distance to enter a component (0 for a component that contains the probe or that the ray enters
 # from its surface), through the BVH: a box entered beyond the best distance so far is not visited
-function _union_bound(c::CSGShape{T}, probe::Point3{T}, dir::Vector3{T}, invdir::Vector3{T})::T where T
+@inline _union_bound(c::CSGShape{T}, probe::Point3{T}, dir::Vector3{T}, invdir::Vector3{T}) where T = _csg__union_bound(c.model, c.csg, probe, dir, invdir)
+function _csg__union_bound(model::M, csg::FlatCSG{T}, probe::Point3{T}, dir::Vector3{T}, invdir::Vector3{T})::T where {T,M}
+    c = CSGShape{T,M}(model, csg)
     t = T(Inf)
     nodes, entries = c.model.bvhnodes, c.model.bvhindices
     node, j, jend = c.csg.bvh, Int32(1), Int32(0)
@@ -122,7 +137,9 @@ end
 
 # From inside: the furthest exit of the components containing the point, repeated from a probe point
 # beyond it until the probe is outside all of them (as for the MultiUnion shapes)
-function _union_distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T where T
+@inline _union_distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T}) where T = _csg__union_distance_to_out(c.model, c.csg, point, dir)
+function _csg__union_distance_to_out(model::M, csg::FlatCSG{T}, point::Point3{T}, dir::Vector3{T})::T where {T,M}
+    c = CSGShape{T,M}(model, csg)
     distance = zero(T)                   # distance to the last exit point found
     offset = zero(T)                     # distance to the probe point
     npoint = point
@@ -149,7 +166,9 @@ function _union_distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T
     return distance
 end
 
-function inside(c::CSGShape{T}, point::Point3{T})::Int64 where T
+@inline inside(c::CSGShape{T}, point::Point3{T}) where T = _csg_inside(c.model, c.csg, point)
+function _csg_inside(model::M, csg::FlatCSG{T}, point::Point3{T})::Int64 where {T,M}
+    c = CSGShape{T,M}(model, csg)
     inside(c.csg.aabb, point) || return kOutside
     _is_union(c) && return _union_inside(c, point)
     stack = UInt64(0)
@@ -169,7 +188,9 @@ function inside(c::CSGShape{T}, point::Point3{T})::Int64 where T
 end
 
 # Distance from `point` to the nearest boundary of a component ahead along `dir` (Inf if none)
-function _next_boundary(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T}, invdir::Vector3{T}) where T
+@inline _next_boundary(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T}, invdir::Vector3{T}) where T = _csg__next_boundary(c.model, c.csg, point, dir, invdir)
+function _csg__next_boundary(model::M, csg::FlatCSG{T}, point::Point3{T}, dir::Vector3{T}, invdir::Vector3{T}) where {T,M}
+    c = CSGShape{T,M}(model, csg)
     tmin = T(Inf)
     for k in 0:c.csg.ncomp-1
         comp = _component(c, k)
@@ -207,7 +228,9 @@ end
 # a Bᵢ that contains the probe: the largest of these distances (0 if none), or Inf if the ray does not
 # enter A again. Its first part takes the first component and the second the others (single call
 # sites of the primitive functions, see above).
-function _subchain_bound(c::CSGShape{T}, probe::Point3{T}, dir::Vector3{T}, invdir::Vector3{T})::T where T
+@inline _subchain_bound(c::CSGShape{T}, probe::Point3{T}, dir::Vector3{T}, invdir::Vector3{T}) where T = _csg__subchain_bound(c.model, c.csg, probe, dir, invdir)
+function _csg__subchain_bound(model::M, csg::FlatCSG{T}, probe::Point3{T}, dir::Vector3{T}, invdir::Vector3{T})::T where {T,M}
+    c = CSGShape{T,M}(model, csg)
     t = zero(T)
     for k in 0:c.csg.ncomp-1
         comp = _component(c, k)
@@ -236,7 +259,9 @@ end
 # From one boundary (or lower bound of one, for chains of subtractions) to the next, classifying a
 # probe point beyond each one, until the probe is in the shape. The kind of shape is tested at run
 # time, not by specialization: a single copy of the code (see above).
-function distance_to_in(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T where T
+@inline distance_to_in(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T}) where T = _csg_distance_to_in(c.model, c.csg, point, dir)
+function _csg_distance_to_in(model::M, csg::FlatCSG{T}, point::Point3{T}, dir::Vector3{T})::T where {T,M}
+    c = CSGShape{T,M}(model, csg)
     invdir = inv.(dir)
     (inside(c.csg.aabb, point) || intersect(c.csg.aabb, point, dir, invdir)) || return T(Inf)
     chain, union = _is_subchain(c), _is_union(c)
@@ -260,7 +285,9 @@ function distance_to_in(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T wh
     return T(Inf)
 end
 
-function distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T where T
+@inline distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T}) where T = _csg_distance_to_out(c.model, c.csg, point, dir)
+function _csg_distance_to_out(model::M, csg::FlatCSG{T}, point::Point3{T}, dir::Vector3{T})::T where {T,M}
+    c = CSGShape{T,M}(model, csg)
     _has_fast_exit(c) && return _fast_distance_to_out(c, point, dir)
     _is_union(c) && return _union_distance_to_out(c, point, dir)
     inside(c, point) == kOutside && return T(-1)
@@ -280,7 +307,9 @@ function distance_to_out(c::CSGShape{T}, point::Point3{T}, dir::Vector3{T})::T w
     return boundary
 end
 
-function normal(c::CSGShape{T}, point::Point3{T})::Vector3{T} where T
+@inline normal(c::CSGShape{T}, point::Point3{T}) where T = _csg_normal(c.model, c.csg, point)
+function _csg_normal(model::M, csg::FlatCSG{T}, point::Point3{T})::Vector3{T} where {T,M}
+    c = CSGShape{T,M}(model, csg)
     ε = 2 * tolerance(T)
     for k in 0:c.csg.ncomp-1
         comp = _component(c, k)
@@ -308,7 +337,9 @@ end
 #   Chains of subtractions A - B₁ - ...: to enter, the safety to enter A, and to leave the Bᵢ that
 #   contain the point; to leave, the smallest of the safety to leave A and to enter the Bᵢ.
 #   Other boolean shapes: 0 (conservative). Negative on the wrong side, as for the primitives.
-function safety_to_in(c::CSGShape{T}, point::Point3{T})::T where T
+@inline safety_to_in(c::CSGShape{T}, point::Point3{T}) where T = _csg_safety_to_in(c.model, c.csg, point)
+function _csg_safety_to_in(model::M, csg::FlatCSG{T}, point::Point3{T})::T where {T,M}
+    c = CSGShape{T,M}(model, csg)
     if _is_union(c)
         s = T(Inf)
         nodes, entries = c.model.bvhnodes, c.model.bvhindices
@@ -350,7 +381,9 @@ function safety_to_in(c::CSGShape{T}, point::Point3{T})::T where T
     return zero(T)
 end
 
-function safety_to_out(c::CSGShape{T}, point::Point3{T})::T where T
+@inline safety_to_out(c::CSGShape{T}, point::Point3{T}) where T = _csg_safety_to_out(c.model, c.csg, point)
+function _csg_safety_to_out(model::M, csg::FlatCSG{T}, point::Point3{T})::T where {T,M}
+    c = CSGShape{T,M}(model, csg)
     if _is_union(c)
         s = zero(T)
         v, it = _comp_at(c, point, bvh_start(c.csg.bvh))

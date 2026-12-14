@@ -209,6 +209,25 @@ function _add_volume!(b::_ModelBuilder{T}, vol::Volume{T}, depth::Int) where T
     return idx
 end
 
+# Number of levels of placements below the world: the length of the paths of the NavStates. A volume
+# can be placed at several depths, so this is the height of the graph, not the depths seen first.
+function _hierarchy_depth(volumes, placements)
+    height = zeros(Int, length(volumes))         # 0: not computed yet, else height + 1
+    function h(v)
+        height[v] > 0 && return height[v] - 1
+        vol = volumes[v]
+        hv = 0
+        for k in 1:vol.ndaughters
+            hv = max(hv, 1 + h(placements[vol.first_daughter + k].volume))
+        end
+        height[v] = hv + 1
+        return hv
+    end
+    depth = h(1)
+    depth < MAX_NAV_DEPTH || error("The volume hierarchy is deeper than $MAX_NAV_DEPTH levels")
+    return depth
+end
+
 # The BVH of the daughters, flattened into the arrays of the model (see FlatBVH.jl)
 _add_bvh!(b::_ModelBuilder{T}, vol::Volume{T}, first::Int32) where T =
     flatten_bvh!(b.bvhnodes, b.bvhindices, build_bvh(vol.daughters), i -> first + Int32(i))
@@ -233,7 +252,8 @@ function close_geometry(world::Volume{T}; bvh_threshold::Integer=4, with_index::
     shapes = Tuple(b.arrays)
     D = isempty(b.depth) ? 0 : maximum(values(b.depth))
     model = GeometryModel{T,D}(shapes, b.volumes, b.placements, b.materials, b.bvhnodes, b.bvhindices,
-                               b.cones, b.zoffsets, b.pgons, b.facets, b.csg_components, b.csg_program)
+                               b.cones, b.zoffsets, b.pgons, b.facets, b.csg_components, b.csg_program,
+                               Val(max(_hierarchy_depth(b.volumes, b.placements), 1)))
     with_index || return model
     volumes = Vector{Volume{T}}(undef, length(b.volumes))
     for (v, i) in b.volidx

@@ -7,24 +7,25 @@
 #---------------------------------------------------------------------------------------------------
 
 """
-    NavState{T}
+    NavState{T,N}
 
 Position of a point in the volume hierarchy of a `GeometryModel`: the current volume, the path of
-placements from the world (`depth` levels) and the transformation from the global frame to the frame
-of the current volume. `volume == 0` when the point is outside the world. `blocked` is the daughter
-(placement) of the current volume that has just been left, if any (see `compute_step`).
+placements from the world (`depth` levels, up to `N`, the depth of the hierarchy of the model) and
+the transformation from the global frame to the frame of the current volume. `volume == 0` when the
+point is outside the world. `blocked` is the daughter (placement) of the current volume that has just
+been left, if any (see `compute_step`).
 """
-struct NavState{T<:AbstractFloat}
+struct NavState{T<:AbstractFloat, N}
     depth::Int32
     volume::Int32
-    path::NTuple{MAX_NAV_DEPTH,Int32}
+    path::NTuple{N,Int32}
     tolocal::Transformation3D{T}
     blocked::Int32
 end
 
-@inline _world_state(::Type{T}) where T = NavState{T}(0, 1, ntuple(_ -> Int32(0), Val(MAX_NAV_DEPTH)), one(Transformation3D{T}), 0)
-@inline _outside_state(::Type{T}) where T = NavState{T}(-1, 0, ntuple(_ -> Int32(0), Val(MAX_NAV_DEPTH)), one(Transformation3D{T}), 0)
-@inline _blocking(s::NavState{T}, pidx) where T = NavState{T}(s.depth, s.volume, s.path, s.tolocal, Int32(pidx))
+@inline _world_state(::Type{T}, ::Val{N}) where {T,N} = NavState{T,N}(0, 1, ntuple(_ -> Int32(0), Val(N)), one(Transformation3D{T}), 0)
+@inline _outside_state(::Type{T}, ::Val{N}) where {T,N} = NavState{T,N}(-1, 0, ntuple(_ -> Int32(0), Val(N)), one(Transformation3D{T}), 0)
+@inline _blocking(s::NavState{T,N}, pidx) where {T,N} = NavState{T,N}(s.depth, s.volume, s.path, s.tolocal, Int32(pidx))
 
 @inline in_world(s::NavState) = s.volume != 0
 @doc """
@@ -41,13 +42,13 @@ Index in `model.materials` of the material of the current volume of `state`.
 """ material_index
 
 #---Moving along the hierarchy-------------------------------------------------------------------------
-@inline function _push(model::GeometryModel{T}, s::NavState{T}, pidx::Int32) where T
+@inline function _push(model::GeometryModel{T}, s::NavState{T,N}, pidx::Int32) where {T,N}
     pl = @inbounds model.placements[pidx]
-    NavState{T}(s.depth + Int32(1), pl.volume, Base.setindex(s.path, pidx, s.depth + 1), pl.transformation * s.tolocal, 0)
+    NavState{T,N}(s.depth + Int32(1), pl.volume, Base.setindex(s.path, pidx, s.depth + 1), pl.transformation * s.tolocal, 0)
 end
 
-@noinline function _pop(model::GeometryModel{T}, s::NavState{T}) where T
-    s.depth <= 0 && return _outside_state(T)
+@noinline function _pop(model::GeometryModel{T}, s::NavState{T,N}) where {T,N}
+    s.depth <= 0 && return _outside_state(T, Val(N))
     depth = s.depth - Int32(1)
     volume = Int32(1)
     tolocal = one(Transformation3D{T})
@@ -56,7 +57,7 @@ end
         tolocal = pl.transformation * tolocal
         volume = pl.volume
     end
-    NavState{T}(depth, volume, Base.setindex(s.path, Int32(0), s.depth), tolocal, 0)
+    NavState{T,N}(depth, volume, Base.setindex(s.path, Int32(0), s.depth), tolocal, 0)
 end
 
 #---Iteration over the daughters of a volume (filtered by a test on their bounding boxes)-------------
@@ -105,8 +106,8 @@ end
 @inline _inside_volume(model::GeometryModel, vidx, lpoint) = shape_call(inside, model, @inbounds(model.volumes[vidx]).shape, lpoint)
 
 # Go down the hierarchy to the deepest volume containing the point
-@noinline function _descend(model::GeometryModel{T}, s::NavState{T}, gpoint::Point3{T}) where T
-    while s.depth < MAX_NAV_DEPTH
+@noinline function _descend(model::GeometryModel{T}, s::NavState{T,N}, gpoint::Point3{T}) where {T,N}
+    while s.depth < N
         vol = @inbounds model.volumes[s.volume]
         lpoint = s.tolocal * gpoint
         found = Int32(0)
@@ -147,8 +148,8 @@ end
 Find the deepest volume containing the (global) `point`.
 """
 @noinline function locate(model::GeometryModel{T}, gpoint::Point3{T}) where T
-    _inside_volume(model, Int32(1), gpoint) == kOutside && return _outside_state(T)
-    return _descend(model, _world_state(T), gpoint)
+    _inside_volume(model, Int32(1), gpoint) == kOutside && return _outside_state(T, nav_depth(model))
+    return _descend(model, _world_state(T, nav_depth(model)), gpoint)
 end
 
 #---Computing steps-----------------------------------------------------------------------------------
