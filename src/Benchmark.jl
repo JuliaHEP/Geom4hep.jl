@@ -13,7 +13,7 @@
 #   VecGeom), `:model` goes through the dispatch of a flat GeometryModel (as the navigator does).
 #---------------------------------------------------------------------------------------------------
 using Printf, Random
-export ShapeBenchmark, benchmark_shape, vecgeom_suite
+export ShapeBenchmark, benchmark_shape, benchmark_samples, vecgeom_suite
 
 """
     ShapeBenchmark{T}(name, shape, world, placement, npoints, nrep, vecgeom)
@@ -179,6 +179,27 @@ function _benchmark_world(shape::AbstractShape{T}, tr) where T
 end
 
 """
+    benchmark_samples(shape; world=nothing, placement, npoints=1024, inside_bias=0.5, toin_bias=0.8, seed=1)
+
+The points and directions of the benchmarks of `shape` (see `benchmark_shape`), as a named tuple:
+`pin` (world frame) for inside and contains, `ptoin` and `dtoin` (world frame) for distance_to_in
+and safety_to_in, `ptoout` and `dtoout` (frame of the shape) for distance_to_out and safety_to_out.
+"""
+function benchmark_samples(shape::AbstractShape{T}; world=nothing, placement::Transformation3D{T}=one(Transformation3D{T}),
+                           npoints::Integer=1024, inside_bias::Real=0.5, toin_bias::Real=0.8, seed::Integer=1) where T
+    if world === nothing
+        lo, hi = extent(shape)
+        world = 4 * max.(abs.(lo), abs.(hi))
+    end
+    world = Vector3{T}(world...)
+    rng = MersenneTwister(seed)
+    pin = _inside_points(rng, shape, placement, world, npoints, inside_bias)
+    ptoin, dtoin = _toin_points(rng, shape, placement, world, npoints, toin_bias)
+    ptoout, dtoout = _toout_points(rng, shape, npoints)
+    return (; pin, ptoin, dtoin, ptoout, dtoout)
+end
+
+"""
     benchmark_shape(shape; world, placement, npoints=1024, nrep=4, inside_bias=0.5, toin_bias=0.8,
                     modes=(:shape, :model), seed=1, verbose=true)
     benchmark_shape(b::ShapeBenchmark; kwargs...)
@@ -193,16 +214,8 @@ function benchmark_shape(shape::AbstractShape{T}; name::AbstractString=string(na
                          world=nothing, placement::Transformation3D{T}=one(Transformation3D{T}),
                          npoints::Integer=1024, nrep::Integer=4, inside_bias::Real=0.5, toin_bias::Real=0.8,
                          modes=(:shape, :model), seed::Integer=1, verbose::Bool=true) where T
-    if world === nothing
-        lo, hi = extent(shape)
-        world = 4 * max.(abs.(lo), abs.(hi))
-    end
-    world = Vector3{T}(world...)
     tr = placement                                # maps the world frame to the frame of the shape
-    rng = MersenneTwister(seed)
-    pin = _inside_points(rng, shape, tr, world, npoints, inside_bias)
-    ptoin, dtoin = _toin_points(rng, shape, tr, world, npoints, toin_bias)
-    ptoout, dtoout = _toout_points(rng, shape, npoints)
+    (; pin, ptoin, dtoin, ptoout, dtoout) = benchmark_samples(shape; world, placement, npoints, inside_bias, toin_bias, seed)
     rows = NamedTuple[]
     verbose && @printf "%s{%s}: %s, %d points × %d repetitions\n" name T string(shape) npoints nrep
     for mode in modes

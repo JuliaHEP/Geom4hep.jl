@@ -124,6 +124,7 @@ csg_mesh
 ```@docs
 ShapeBenchmark
 benchmark_shape
+benchmark_samples
 vecgeom_suite
 ```
 
