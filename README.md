@@ -124,7 +124,9 @@ julia --project=examples examples/Benchmarks.jl [name filter]
 ```
 With `--vecgeom DIR` it also runs the VecGeom benchmark programs found in `DIR` with the same numbers of
 points and repetitions, and compares the timings (VecGeom configured with `-DBUILD_TESTING=ON
--DVECGEOM_TEST_BENCHMARK=ON`; the programs are in `<build>/test/benchmark`). The results are also
+-DVECGEOM_TEST_BENCHMARK=ON`; the programs are in `<build>/test/benchmark`). With `--geant4` it also
+times the Geant4 solids of the same cases (Geant4.jl, with C++ timing loops built with `Geant4_jll`)
+with the same points and directions, and checks that they give the same results. The results are also
 written to a CSV file (`--csv FILE`, default `benchmarks.csv`).
 
 ### Draw a Detector

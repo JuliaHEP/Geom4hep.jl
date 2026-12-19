@@ -428,3 +428,12 @@ VecGeom build, runs the VecGeom programs with the same setups and compares the t
 ```
 julia --project=examples examples/Benchmarks.jl --vecgeom <vecgeom-build>/test/benchmark Polycone
 ```
+
+With `--geant4` it also times the Geant4 solids of the same cases, made with Geant4.jl with the
+Geant4 class of each case (`G4Orb`, `G4Para`, `G4Tet`, `G4GenericTrap`, `G4ExtrudedSolid`...). The
+timing loops are in C++ (`examples/G4SolidBench.cc`, built at the first run with the headers and
+libraries of `Geant4_jll`), with a virtual call of the solid per point, and get the same points and
+directions as Geom4hep ([`benchmark_samples`](@ref)). The script also reports the cases where Geant4
+and Geom4hep give different results at these points. Note that the safeties of some Geant4 solids
+(`G4TessellatedSolid`, `G4MultiUnion`, `G4Tet`) are fast underestimates, so their times are not
+comparable with the exact safeties of Geom4hep.

@@ -1,6 +1,12 @@
 # Release Notes
 
 ## Unreleased
+- New features:
+    - `examples/Benchmarks.jl --geant4`: comparison of the shape benchmarks with the Geant4 solids
+      (the Geant4 class of each case of `vecgeom_suite`, made with Geant4.jl), timed by C++ loops
+      (`examples/G4SolidBench.cc`, built with `Geant4_jll`) with the same points and directions,
+      and check of the agreement of the results. `benchmark_samples` returns the points and
+      directions of the benchmarks of a shape.
 - Fixes:
     - `Polycone`: a point on the plane between two sections could be in no section
       (`section_index` returned -2): the ends of the sections, recomputed from their centres and
