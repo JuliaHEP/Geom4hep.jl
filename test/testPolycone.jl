@@ -174,6 +174,20 @@ using Geom4hep.Units
         @test s_in <= d_in + tolerance(T)
     end
 
+    # points on the planes between sections: recomputed from the centre and half-length of each
+    # section, the ends of two sections may differ by an ulp (here at z = 14.098...), which left z
+    # values in no section
+    zs = T[0.0, 13.752622889087423, 14.098836285343117, 33.02254475967265, 34.11603975375411]
+    gapped = Polycone{T}(T[1.395719322846008, 28.968756625876285, 31.28553101888669, 8.78877668900234, 7.094852908324549],
+                         T[35.52157666989247, 49.87554905028121, 48.12455258036175, 26.495774914846322, 43.062570393299275],
+                         zs, T(0), T(2π))
+    for k in 2:length(zs)-1, z in (prevfloat(zs[k]), zs[k], nextfloat(zs[k]))
+        @test section_index(gapped, z) in (k - 1, k)
+    end
+    p = Point3{T}(21.388137, -4.103059, zs[3])
+    @test inside(gapped, p) == kOutside
+    @test safety_to_in(gapped, p) <= distance_to_in(gapped, p, Vector3{T}(0, 0, -1)) + tolerance(T)
+
     # distance_to_out on shared z-plane between unequal-height sections
     thin_bottom = Polycone{T}(T[0, 0, 0], T[10, 10, 10], T[0, 2, 22], T(0), T(2π))
     thin_top    = Polycone{T}(T[0, 0, 0], T[10, 10, 10], T[0, 20, 22], T(0), T(2π))

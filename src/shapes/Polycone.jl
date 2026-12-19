@@ -52,14 +52,16 @@ end
 #---Basic functionality-----------------------------------------------------------------------------
 nz(pcone::Polycone) = length(pcone.sections) + 1
 nsections(pcone::Polycone) = length(pcone.sections)
+# The index of the section containing `zpos`: -1 below the first section, -2 above the last one.
+# The sections are contiguous, so the first section whose top is not below `zpos`: the planes between
+# sections, recomputed from the centre and half-length of each section, may differ by rounding and
+# leave a gap of an ulp, where a check of both ends of each section would find no section.
 function section_index(pcone::Polycone{T}, zpos::T) where T
     N = length(pcone.sections)
     (; sections, zᵢ) = pcone
     zpos < zᵢ[1] - sections[1].z && return -1
     for i  in 1:N
-        Δz = sections[i].z
-        z  = zᵢ[i]
-        zpos >= z - Δz && zpos <= z + Δz && return i
+        zpos <= zᵢ[i] + sections[i].z && return i
     end
     return -2
 end

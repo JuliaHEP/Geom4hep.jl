@@ -1,5 +1,13 @@
 # Release Notes
 
+## Unreleased
+- Fixes:
+    - `Polycone`: a point on the plane between two sections could be in no section
+      (`section_index` returned -2): the ends of the sections, recomputed from their centres and
+      half-lengths, may differ by an ulp. Its `safety_to_in` could then be too large and its
+      `distance_to_in` wrong. `section_index` now returns the first section whose top is not
+      below the point.
+
 ## 0.3.2 - 14-12-2026
 - Improvements:
     - Smaller stack per thread on GPUs. For the LHCb RICH1 optical photons of G4Examples.jl on a
