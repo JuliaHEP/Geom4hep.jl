@@ -60,7 +60,10 @@ function shape_to_mesh(shape::AbstractShape{T}; facets::Integer=64,
         push!(groups[v], (n, length(out_points)))
         return length(out_points)
     end
-    out_faces = [TriangleFace{Int}(vertex_index(t[1], i), vertex_index(t[2], i), vertex_index(t[3], i))
+    reflected = det(transformation.rotation.mat) < 0
+    out_faces = [reflected ?
+                 TriangleFace{Int}(vertex_index(t[1], i), vertex_index(t[3], i), vertex_index(t[2], i)) :
+                 TriangleFace{Int}(vertex_index(t[1], i), vertex_index(t[2], i), vertex_index(t[3], i))
                  for (i, t) in enumerate(tris)]
     return GeometryBasics.Mesh(out_points, out_faces; normal=out_normals)
 end

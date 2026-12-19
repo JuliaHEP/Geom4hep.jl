@@ -42,7 +42,7 @@ function GeometryBasics.coordinates(ctube::CutTube{T}, facets=36) where {T<:Abst
     nbf = Int(facets / 2)            # Number of faces
     nbv = issector ? nbf + 1 : nbf   # Number of vertices
     nbc = ishollow ? nbv : 1         # Number of centers
-    z = tub.z
+    z = ctube.z
     range = 1:(2*nbv + 2*nbc)
     function inner(i)
         return if i <= 2*nbv

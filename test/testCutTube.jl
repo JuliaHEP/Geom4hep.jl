@@ -24,4 +24,12 @@
     @test inside(ct45, P(-5, 0, 24)) == kInside
     @test distance_to_out(ct45, P(5, 0, 0), V(0, 0, 1)) ≈ 15
     @test distance_to_out(ct45, P(-5, 0, 0), V(0, 0, 1)) ≈ 25
+
+    # Solid CutTube mesh has finite center vertices and positive signed volume
+    ct_solid = CutTube{T}(0, 6, 10, 0, π, V(0, 0, -1), V(0, 0, 1))
+    @test all(p -> all(isfinite, p), coordinates(ct_solid, 16))
+    ms = shape_to_mesh(ct_solid; facets=64)
+    P = coordinates(ms)
+    vol = sum(f -> P[f[1]] ⋅ (P[f[2]] × P[f[3]]), faces(ms)) / 6
+    @test vol ≈ capacity(ct_solid) rtol = 2e-2
 end

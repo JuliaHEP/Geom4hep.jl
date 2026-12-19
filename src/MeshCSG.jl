@@ -161,6 +161,8 @@ function build!(root::BSPNode, polygons::Vector{CSGPolygon}, eps)
 end
 
 function csg_union(a::Vector{CSGPolygon}, b::Vector{CSGPolygon}, eps)
+    isempty(a) && return b
+    isempty(b) && return a
     A, B = BSPNode(a, eps), BSPNode(b, eps)
     clip_to!(A, B, eps)
     clip_to!(B, A, eps)
@@ -170,6 +172,7 @@ function csg_union(a::Vector{CSGPolygon}, b::Vector{CSGPolygon}, eps)
 end
 
 function csg_subtraction(a::Vector{CSGPolygon}, b::Vector{CSGPolygon}, eps)
+    (isempty(a) || isempty(b)) && return a
     A, B = BSPNode(a, eps), BSPNode(b, eps)
     invert!(A)
     clip_to!(A, B, eps)
@@ -181,6 +184,7 @@ function csg_subtraction(a::Vector{CSGPolygon}, b::Vector{CSGPolygon}, eps)
 end
 
 function csg_intersection(a::Vector{CSGPolygon}, b::Vector{CSGPolygon}, eps)
+    (isempty(a) || isempty(b)) && return CSGPolygon[]
     A, B = BSPNode(a, eps), BSPNode(b, eps)
     invert!(A)
     clip_to!(B, A, eps)
@@ -200,6 +204,9 @@ function csg_polygons(shape::AbstractShape{T}, t::Transformation3D{T}, facets, e
     vnormals = [Vector3{Float64}(normal(shape, Point3{T}(p))) for p in pts]
     _oriented_mesh(shape) || _orient!(tris, pts, vnormals, shape)
     tpts = [Point3{Float64}(Point3{T}(p) * t) for p in pts]
+    if det(t.rotation.mat) < 0
+        return [CSGPolygon([tpts[tri[1]], tpts[tri[3]], tpts[tri[2]]]) for tri in tris]
+    end
     return [CSGPolygon([tpts[i] for i in tri]) for tri in tris]
 end
 
@@ -220,8 +227,28 @@ function csg_polygons(mu::MultiUnion{T}, t::Transformation3D{T}, facets, eps) wh
     return polys
 end
 
+function _csg_extent(shape::AbstractShape{T}, t::Transformation3D{T}) where T
+    lo, hi = extent(shape)
+    (all(isfinite, lo) && all(isfinite, hi) && !any(lo .> hi)) ||
+        return (Point3{T}(Inf, Inf, Inf), Point3{T}(-Inf, -Inf, -Inf))
+    return transform_extent((lo, hi), t)
+end
+function _csg_extent(shape::BooleanShape{T}, t::Transformation3D{T}) where T
+    lo1, hi1 = _csg_extent(shape.left, t)
+    lo2, hi2 = _csg_extent(shape.right, shape.transformation * t)
+    return (min.(lo1, lo2), max.(hi1, hi2))
+end
+function _csg_extent(mu::MultiUnion{T}, t::Transformation3D{T}) where T
+    lo, hi = Point3{T}(Inf, Inf, Inf), Point3{T}(-Inf, -Inf, -Inf)
+    for (s, st) in zip(mu.shapes, mu.transformations)
+        l, h = _csg_extent(s, st * t)
+        lo, hi = min.(lo, l), max.(hi, h)
+    end
+    return (lo, hi)
+end
+
 """
-    csg_mesh(shape; facets=64, eps=1e-7)
+    csg_mesh(shape; facets=64, eps=(T === Float32 ? 1e-6 : 1e-7))
 
 Surface mesh of a boolean shape (or a [`MultiUnion`](@ref)) computed with boolean operations on the
 meshes of its operands (BSP trees, as csg.js). `eps` is the tolerance to classify vertices on the
@@ -234,9 +261,10 @@ The polygons of the result are cleaned up:
   middle of straight edges are removed, and the faces are triangulated again.
 The mesh is closed: every edge is shared by two triangles, in opposite directions.
 """
-function csg_mesh(shape::AbstractShape{T}; facets::Integer=64, eps::Real=1e-7) where T
-    lo, hi = extent(shape)
-    abseps = eps * max(maximum(abs.(hi - lo)), 1e-12)
+function csg_mesh(shape::AbstractShape{T}; facets::Integer=64, eps::Real=(T === Float32 ? 1e-6 : 1e-7)) where T
+    lo, hi = _csg_extent(shape, one(Transformation3D{T}))
+    span = (all(isfinite, lo) && all(isfinite, hi) && !any(lo .> hi)) ? maximum(abs.(hi - lo)) : 1.0
+    abseps = eps * max(span, 1e-12)
     polys = csg_polygons(shape, one(Transformation3D{T}), facets, abseps)
     pts, tris = _clean_polygons(polys, abseps)
     return GeometryBasics.Mesh(_gbpoint.(Point3{T}.(pts)), tris)

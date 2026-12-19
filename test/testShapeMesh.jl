@@ -153,3 +153,60 @@ end
                  all(e -> (e[2], e[1]) in E, E))
     @test all(s -> closed(GeometryBasics.faces(csg_mesh(s; facets=32))), shapes)
 end
+
+@testset "reflected meshes, empty operands, and Float32 CSG" begin
+    sv(m) = (P = coordinates(m); sum(f -> P[f[1]] ⋅ (P[f[2]] × P[f[3]]), faces(m)) / 6)
+    closed(F) = (E = Set((Int(f[k]), Int(f[mod1(k + 1, 3)])) for f in F for k in 1:3);
+                 all(e -> (e[2], e[1]) in E, E))
+
+    for T in (Float64, Float32)
+        b = Box{T}(2, 3, 4)
+        b2 = Box{T}(1, 1, 1)
+        refl = Transformation3D{T}(RotMatrix3{T}(Geom4hep.SMatrix{3,3,T}(-1,0,0, 0,1,0, 0,0,1)), Vector3{T}(2, 0, 0))
+        refl0 = Transformation3D{T}(RotMatrix3{T}(Geom4hep.SMatrix{3,3,T}(-1,0,0, 0,1,0, 0,0,1)), Vector3{T}(0, 0, 0))
+
+        # 1. shape_to_mesh under reflection
+        mr = shape_to_mesh(b; transformation=refl0)
+        P, F, N = coordinates(mr), faces(mr), mr.normal
+        @test sv(mr) ≈ 192
+        @test all(f -> ((P[f[2]] - P[f[1]]) × (P[f[3]] - P[f[1]])) ⋅ (N[f[1]] + N[f[2]] + N[f[3]]) > 0, F)
+
+        # 2. csg_mesh under reflection (and double reflection)
+        for (sh, expv) in (
+            (BooleanUnion(b, b2, refl), 196),
+            (BooleanSubtraction(b, b2, refl), 188),
+            (BooleanIntersection(b, b2, refl), 4),
+            (MultiUnion{T}([b, b2], [one(Transformation3D{T}), refl]), 196),
+            (BooleanUnion(b, b2, refl * refl0), 196),
+        )
+            m = csg_mesh(sh)
+            @test closed(faces(m))
+            @test sv(m) ≈ expv atol = T(1e-2)
+        end
+
+        # Simulated clipper subtraction with reflected volume transform (MakieExt clipped_mesh)
+        cutter = Box{T}(5, 5, 5)
+        clip_t = Transformation3D{T}(-5, 0, 0) * inv(refl0)
+        mc = csg_mesh(BooleanSubtraction(b, cutter, clip_t))
+        @test closed(faces(mc))
+        @test sv(mc) ≈ 96 atol = T(1e-2)
+        @test all(p -> p[1] <= tolerance(T), coordinates(mc))
+
+        # 3. Empty operands in csg_mesh
+        empty_sub = BooleanSubtraction(b, b)
+        @test isempty(faces(csg_mesh(BooleanIntersection(b, empty_sub))))
+        @test isempty(faces(csg_mesh(BooleanIntersection(empty_sub, b))))
+        @test isempty(faces(csg_mesh(BooleanIntersection(b, MultiUnion{T}()))))
+        mu_u = csg_mesh(BooleanUnion(b, MultiUnion{T}()))
+        mu_s = csg_mesh(BooleanSubtraction(b, MultiUnion{T}()))
+        @test closed(faces(mu_u)) && sv(mu_u) ≈ 192
+        @test closed(faces(mu_s)) && sv(mu_s) ≈ 192
+    end
+
+    # 4. Float32 rotated booleans stay closed with default eps
+    for s in (1f0, 10000f0)
+        rot = Transformation3D{Float32}(0.2f0 * s, 0.1f0 * s, 0f0, RotXYZ{Float32}(0.3f0, 0.4f0, 0.5f0))
+        sh = BooleanSubtraction(Box{Float32}(s, s, s), Tube{Float32}(0f0, 0.5f0 * s, s, 0f0, Float32(2π)), rot)
+        @test closed(faces(csg_mesh(sh)))
+    end
+end
