@@ -6,7 +6,7 @@ using Geom4hep: AbstractShape, Volume, Transformation3D, AABB, BVH, build_bvh, e
                 shape_to_mesh
 import Geom4hep: draw, draw!, draw_distance_to_in, draw_distance_to_out
 using GeometryBasics: GeometryBasics, Mesh, coordinates, faces
-using LinearAlgebra: normalize
+using LinearAlgebra: normalize, det
 using Makie
 
 # Grey levels from light (outer volumes) to dark (deep daughters)
@@ -129,8 +129,11 @@ function merged_mesh(placements::Vector{Tuple{Volume{T},Transformation3D{T},Maki
         for n in m.normal
             push!(normals, GeometryBasics.Vec3f(Vector3{T}(n) * t))
         end
+        reflected = det(t.rotation.mat) < 0
         for f in faces(m)
-            push!(tris, f .+ offset)
+            push!(tris, reflected ?
+                GeometryBasics.TriangleFace{Int}(f[1] + offset, f[3] + offset, f[2] + offset) :
+                f .+ offset)
         end
     end
     return Mesh(points, tris; normal=normals), colors
