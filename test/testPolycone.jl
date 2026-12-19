@@ -161,6 +161,30 @@ using Geom4hep.Units
     low, high = extent(simple)
     @test low  ≈ Point3{T}(-80.0, -80.0, -10.0)
     @test high ≈ Point3{T}(80.0, 80.0, 10.0)
+
+    # safety_to_in going left across sections of unequal height
+    wide_base = Polycone{T}(T[0, 0, 0, 0, 0], T[100, 100, 10, 10, 10], T[0, 20, 20, 22, 100], T(0), T(2π))
+    for (p, expected) in (
+        (Point3{T}(25, 0, 23), T(3)),
+        (Point3{T}(25, 0, 21), T(1)),
+    )
+        s_in = safety_to_in(wide_base, p)
+        d_in = distance_to_in(wide_base, p, Vector3{T}(0, 0, -1))
+        @test s_in ≈ expected
+        @test s_in <= d_in + tolerance(T)
+    end
+
+    # distance_to_out on shared z-plane between unequal-height sections
+    thin_bottom = Polycone{T}(T[0, 0, 0], T[10, 10, 10], T[0, 2, 22], T(0), T(2π))
+    thin_top    = Polycone{T}(T[0, 0, 0], T[10, 10, 10], T[0, 20, 22], T(0), T(2π))
+    stepped     = Polycone{T}(T[0, 0, 0, 0], T[10, 10, 4, 4], T[0, 2, 2, 22], T(0), T(2π))
+    for (pc, p, dir, expected) in (
+        (thin_bottom, Point3{T}(5, 0, 2),  Vector3{T}(0, 0, 1),  T(20)),
+        (thin_top,    Point3{T}(5, 0, 20), Vector3{T}(0, 0, -1), T(20)),
+        (stepped,     Point3{T}(5, 0, 2),  Vector3{T}(0, 0, 1),  T(0)),
+    )
+        @test distance_to_out(pc, p, dir) ≈ expected
+    end
 end  
 
 #=
