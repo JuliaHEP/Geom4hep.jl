@@ -182,9 +182,9 @@ function safety_to_in(pcone::Polycone{T}, point::Point3{T})::T where T
     end
     # going left
     if index > 1
-        zbase = zᵢ[index-1] - sections[index-1].z
+        zbase = zᵢ[index] - sections[index].z
         for i in index-1:-1:1
-            dz = zbase - zᵢ[i] + sections[i].z
+            dz = zbase - (zᵢ[i] + sections[i].z)
             dz >= minSafety && break
             safety = safety_to_in(sections[i], point - Vector3{T}(0,0,zᵢ[i]))
             safety < minSafety && (minSafety = safety)
@@ -255,9 +255,9 @@ function safety_to_out(pcone::Polycone{T}, point::Point3{T})::T where T
     end
     # going left
     if index > 1
-        zbase = zbase = zᵢ[index-1] - sections[index-1].z
+        zbase = zᵢ[index] - sections[index].z
         for i in index-1:-1:1
-            dz = zbase - zᵢ[i] + sections[i].z
+            dz = zbase - (zᵢ[i] + sections[i].z)
             dz >= minSafety && break
             safety = safety_to_in(sections[i], point - Vector3{T}(0,0,zᵢ[i]))
             safety < minSafety && (minSafety = safety)
@@ -319,7 +319,7 @@ function distance_to_out(pcone::Polycone{T}, point::Point3{T}, dir::Vector3{T}):
                 index == N && increment < 0 && (index1 += increment)
             end
             pte = point + (distance + dist) * dir - Vector3{T}(0,0,pcone.zᵢ[index1])
-            (inside(pcone.sections[index], pte ) == kOutside || increment == 0) && break
+            (inside(pcone.sections[index1], pte) == kOutside || increment == 0) && break
         end
         distance += dist
         index += increment
